@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+- Share simultaneous requests for the same catalogue category or subcategory instead of downloading it twice. Completed and failed requests are not retained by this request-sharing layer.
+- Skip verse timing reads for tiles playing complete videos. Selected verses keep the same loop behaviour.
+- Includes changes already deployed since 1.4.0: publication search and the January study book, M4V support for complete videos, and bulk language cards that appear before their videos load.
+
+## 1.4.0
+
+- Put Bible books, chapters and verses first, followed by other publications.
+- Added the offline synthetic layout demo and updated the browser-storage and privacy documentation.
+
 ## 1.3.0
 
 - Video quality selector: 240p (default), 480p or 720p when the publication offers them. Switching swaps every loaded tile to the new resolution, keeping position and play/pause state.
