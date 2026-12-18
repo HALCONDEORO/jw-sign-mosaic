@@ -64,6 +64,17 @@
   .counter { color:var(--muted); font-size:13px; }
   .tile .note { font-size:12px; color:var(--muted); padding:0 8px 6px; }
   .globrow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 18px; border-bottom:1px solid var(--border); background:#0a0d12; font-size:13px; color:var(--muted); }
+  .globrow { position:relative; }
+  .pubsearch { position:relative; flex:0 1 218px; min-width:min(180px,100%); }
+  #globSearch { width:100%; font-size:16px; }
+  #globProg, #gPub { max-width:100%; min-width:0; }
+  #globSearchPanel { position:absolute; left:0; top:calc(100% + 5px); width:100%;
+    max-height:220px; overflow:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px;
+    z-index:10; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  #globSearchStatus { margin:0; padding:7px 10px; }
+  #globSearchResults { margin:0; padding:0; list-style:none; }
+  #globSearchResults button { width:100%; border:0; border-radius:0; text-align:left; background:none; }
+  #globSearchResults button:hover { background:#21262d; }
   #grid.featured .tile.main { grid-column:1 / -1; }
   #grid.featured .tile.main video { max-height:72vh; }
   .tile-head button.on { border-color:var(--accent); color:var(--accent); }
@@ -120,8 +131,16 @@
   <select id="gChap" hidden></select>
   <select id="gVerse" hidden></select>
   <select id="gPub" hidden></select>
+  <div class="pubsearch" id="globSearchWrap" hidden>
+    <input id="globSearch" type="search" autocomplete="off" aria-label="Search publications" aria-controls="globSearchPanel">
+    <div id="globSearchPanel" hidden>
+      <p id="globSearchStatus" role="status"></p>
+      <ul id="globSearchResults"></ul>
+    </div>
+  </div>
   <select id="gTrack" hidden></select>
   <button id="globApply"></button>
+  <span id="globSelectionNote" role="status"></span>
 </div>
 <div class="globrow" id="jumpRow">
   <span id="tJump"></span>
@@ -148,6 +167,9 @@ const I18N = {
     addBtn: '＋ Añadir lengua…', searchPh: 'Buscar lengua (nombre o código)…', noResults: 'Sin resultados.',
     collLbl: 'Sección', progLbl: 'Publicación', globCollLbl: 'Sección para todas', globProgLbl: 'Publicación para todas',
     forAll: 'Para todas:', applyAll: 'Aplicar a todas',
+    globSearchPh: 'Buscar publicación…', globSearchNone: 'Sin resultados en esta sección.',
+    globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
+    globSearchCount: n => n === 1 ? '1 resultado en esta sección' : n + ' resultados en esta sección',
     counter: n => n + ' lenguas seleccionadas',
     loading: 'Cargando…', retrying: 'Reintentando…',
     slowMsg: 'Sigue sin cargar. Toca aquí para reintentar.',
@@ -190,6 +212,9 @@ const I18N = {
     addBtn: '＋ Add language…', searchPh: 'Search language (name or code)…', noResults: 'No results.',
     collLbl: 'Section', progLbl: 'Publication', globCollLbl: 'Section for all tiles', globProgLbl: 'Publication for all tiles',
     forAll: 'For all:', applyAll: 'Apply to all',
+    globSearchPh: 'Search publications…', globSearchNone: 'No results in this section.',
+    globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
+    globSearchCount: n => n === 1 ? '1 result in this section' : n + ' results in this section',
     counter: n => n + ' languages selected',
     loading: 'Loading…', retrying: 'Retrying…',
     slowMsg: 'Still not loading. Tap here to retry.',
@@ -850,6 +875,7 @@ async function fillBible(entry, key, listOnly) {
 // numbers. Anything else is the black "not available" cell, never another video. A key holds the position in that list (1..n).
 const PUBS = [ // [code, track numbers, English name, Spanish name]: publications whose track pairing was checked (see PUBS_PAIRING_EVIDENCE.csv in the PR)
   ["jy",[148],"Jesus—The Way, the Truth, the Life","Jesús: el camino, la verdad y la vida"],
+  ["gwt",[1,4,260],"God’s Word Is Truth—A Handbook to the Bible","«Tu palabra es la verdad». La Biblia libro a libro"],
   ["lffv",[1,11,12,13,14,31,32,33,41,42,51,61,71,72,81,91,92,101,102,103,111,121,122,123,131,132,141,142,151,161,171,181,182,183,184,191,192,193,201,202,211,221,231,251,252,253,261,262,263,271,272,291,301,311,312,321,322,331,332,351,361,381,391,401,402,403,411,421,422,423,424,431,442,451,452,453,454,461,471,501,502,531,532,541,543,545,581,591,592,593,601],"Enjoy Life Forever!—An Interactive Bible Course—Videos","¡Disfrute de la vida para siempre! Curso interactivo de la Biblia (videos)"],
   ["nwtsv",[1,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200,210,220,230,240,250,260,270,280,290,300,310,320,330,340,350,360,370,380,390,400,410,420,430,440,450,460,470,480,490,500,510,520,530,540,550,560,570,580,590,600,610,620,630,640,650,660],"Bible Book Introduction Videos","Videos sobre los libros de la Biblia"],
   ["rrv",[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22],"Pure Worship of Jehovah—Restored At Last!—Videos","La adoración pura de Jehová: ¡por fin restaurada!  (videos)"],
@@ -938,12 +964,13 @@ function fetchPubMedia(lang, code) {
       for (const f of files) {
         const tr = single ? expected[0] : f.track; // a single-video publication needs no pairing
         if (!Number.isInteger(tr)) continue;
+        if (code === 'gwt' && !expected.includes(tr)) continue; // this book is being released in parts: only use checked track IDs
         const res = +((/_r(\d+)P\.mp4/.exec(f.file.url) || [])[1] || 9999);
         let cur = best.get(tr);
         if (!cur) { cur = { title: f.title || '', options: [] }; best.set(tr, cur); }
         cur.options.push({ url: f.file.url, res });
       }
-      if (best.size !== expected.length || !expected.every(n => best.has(n))) return { state: 'none' };
+      if (code === 'gwt' ? !best.size : best.size !== expected.length || !expected.every(n => best.has(n))) return { state: 'none' };
       const tracks = new Map(); // src stays the lowest resolution; the quality picker chooses from options
       for (const [n, v] of best) {
         v.options.sort((a, b) => a.res - b.res);
@@ -960,7 +987,8 @@ function fetchPubMedia(lang, code) {
   return pubCache.get(ck);
 }
 async function pubTrackTitles(code) { // track titles in the interface language's reference sign language (ASL for EN, LSE for ES)
-  for (const lang of (LANG === 'es' ? ['LSE', 'ASL'] : ['ASL', 'LSE'])) {
+  const referenceLanguages = LANG === 'es' ? (code === 'gwt' ? ['LSM', 'LSE', 'ASL'] : ['LSE', 'ASL']) : ['ASL', 'LSE'];
+  for (const lang of referenceLanguages) {
     const r = await fetchPubMedia(lang, code);
     if (r.state === 'ok') return new Map([...r.tracks].map(([n, v]) => [n, v.title])); // keyed by track number
   }
@@ -992,7 +1020,16 @@ async function fillPub(entry, key, listOnly) {
     setStatus(entry, 'loadErr', 'network', true); saveState(); sortTiles(); return;
   }
   const trackNo = PUB_BY.get(p.code)[1][p.track - 1];
-  if (r.state === 'none' || !r.tracks.has(trackNo)) { markUnavailable(entry, key); return; }
+  if (r.state === 'none' || !r.tracks.has(trackNo)) {
+    markUnavailable(entry, key);
+    if (p.code === 'gwt') {
+      entry.sel.selectedIndex = 0; // keep the requested title visible even when this language has no video
+      const titles = await pubTrackTitles(p.code);
+      if (tiles.get(entry.code) === entry && entry.coll === 'PUBS' && req === entry.pubReq)
+        o.textContent = pubLabel(p, titles.get(trackNo));
+    }
+    return;
+  }
   const tr = r.tracks.get(trackNo);
   const titles = await pubTrackTitles(p.code); // labels use the interface language, not this tile's sign language
   if (tiles.get(entry.code) !== entry || entry.coll !== 'PUBS' || req !== entry.pubReq) return;
@@ -1198,11 +1235,23 @@ async function addTile(lang) {
   await fillPrograms(entry, wantKey, !!wantKey);
 }
 
-let globProgReq = 0;
+let globProgReq = 0, globExplicitProgram = null, globProgramMissing = false;
+function globalProgramIndex(items, keepProg, explicit) {
+  const key = explicit || keepProg;
+  const match = key ? items.findIndex(it => normKey(it) === key) : -1;
+  return match >= 0 ? match : explicit || !items.length ? -1 : 0;
+}
+function applyGlobalProgramSelection(select, items, keepProg, coll, settled) {
+  const explicit = globExplicitProgram && globExplicitProgram.coll === coll && globExplicitProgram.key;
+  select.selectedIndex = globalProgramIndex(items, keepProg, explicit);
+  globProgramMissing = !!(settled && explicit && select.selectedIndex < 0);
+  renderPublicationSearch();
+}
 async function refreshGlobalPrograms(keepProg) {
   const req = ++globProgReq;
   const gc = document.getElementById('globColl');
   const gp = document.getElementById('globProg');
+  const coll = gc.value;
   showGlobalMode(gc.value === 'BIBLE' ? 'bible' : gc.value === 'PUBS' ? 'pubs' : '');
   if (gc.value === 'BIBLE') { await buildGlobalBible(); return; }
   if (gc.value === 'PUBS') { await buildGlobalPubs(); return; }
@@ -1212,13 +1261,12 @@ async function refreshGlobalPrograms(keepProg) {
   const reuse = (first.coll === gc.value && first.items && first.items.length) ? first.items : null;
   const pre0 = reuse ? null : cachedListing(first.code, gc.value); // the saved listing fills the list at once; the live list replaces it below
   if (pre0) for (const it of pre0) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, null); gp.appendChild(o); }
+  applyGlobalProgramSelection(gp, pre0 || [], keepProg, coll, false);
   const [items, tm] = await Promise.all([reuse || fetchCollection(first.code, gc.value), uiTitles(gc.value)]);
   if (req !== globProgReq) return; // stale response: the user changed the selection again
   gp.innerHTML = ''; // drop the provisional saved listing before filling the live one
   for (const it of items) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, tm); gp.appendChild(o); }
-  let idx = 0;
-  if (keepProg) { const k = items.findIndex(it => normKey(it) === keepProg); if (k >= 0) idx = k; }
-  gp.selectedIndex = idx;
+  applyGlobalProgramSelection(gp, items, keepProg, coll, true);
 }
 function showGlobalMode(mode) { // '' = program list, 'bible', 'pubs'
   document.getElementById('globProg').hidden = !!mode;
@@ -1251,6 +1299,84 @@ async function buildGlobalPubs() {
   await fillGlobalTracks(p.track);
 }
 document.getElementById('gPub').addEventListener('change', () => fillGlobalTracks(1));
+
+function publicationSearchKey(text) {
+  return String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function matchingPublications(entries, query) {
+  const terms = publicationSearchKey(query).split(' ').filter(Boolean);
+  if (!terms.length) return [];
+  return entries.filter(entry => {
+    const fields = [entry.label, ...(entry.aliases || [])].map(publicationSearchKey);
+    return fields.some(field => terms.every(term => field.includes(term)));
+  });
+}
+const globSearchWrap = document.getElementById('globSearchWrap');
+const globSearch = document.getElementById('globSearch');
+const globSearchPanel = document.getElementById('globSearchPanel');
+const globSearchResults = document.getElementById('globSearchResults');
+const globSearchStatus = document.getElementById('globSearchStatus');
+let publicationSearchMatches = [];
+function activePublicationSelector() {
+  const gp = document.getElementById('globProg'), pub = document.getElementById('gPub');
+  return !pub.hidden ? pub : !gp.hidden ? gp : null;
+}
+function renderPublicationSearch() {
+  const select = activePublicationSelector();
+  const visible = !!select;
+  globSearchWrap.hidden = !visible;
+  const searching = visible && !!globSearch.value.trim();
+  const apply = document.getElementById('globApply');
+  const explicit = globExplicitProgram && globExplicitProgram.coll === document.getElementById('globColl').value;
+  const missing = !!(explicit && select && select.id === 'globProg' && select.value !== globExplicitProgram.key);
+  apply.disabled = searching || missing; // a live refresh must not silently apply a different video
+  document.getElementById('globSelectionNote').textContent = missing && globProgramMissing ? t('globSelectionMissing') : '';
+  globSearchPanel.hidden = !searching;
+  globSearchResults.replaceChildren();
+  publicationSearchMatches = [];
+  if (!searching) { globSearchStatus.textContent = ''; return; }
+  const entries = [...select.options].filter(o => o.value).map(o => {
+    const pub = select.id === 'gPub' && PUB_BY.get(o.value);
+    return { value: o.value, label: o.textContent, aliases: pub ? [pub[2], pub[3], pub[0]] : [] };
+  });
+  publicationSearchMatches = matchingPublications(entries, globSearch.value);
+  globSearchStatus.textContent = publicationSearchMatches.length ? t('globSearchCount')(publicationSearchMatches.length) : t('globSearchNone');
+  for (const item of publicationSearchMatches) {
+    const row = document.createElement('li'), btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = item.label;
+    btn.addEventListener('click', () => selectPublicationSearchMatch(select, item.value));
+    row.appendChild(btn); globSearchResults.appendChild(row);
+  }
+}
+function selectPublicationSearchMatch(select, value) {
+  if (select !== activePublicationSelector() || ![...select.options].some(o => o.value === value)) return;
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  globSearch.value = '';
+  renderPublicationSearch();
+  select.focus();
+}
+globSearch.addEventListener('input', renderPublicationSearch);
+document.getElementById('globProg').addEventListener('change', e => {
+  if (e.target.value) {
+    globExplicitProgram = { coll: document.getElementById('globColl').value, key: e.target.value };
+    globProgramMissing = false;
+  }
+  renderPublicationSearch();
+});
+globSearchWrap.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && globSearch.value) {
+    e.preventDefault(); globSearch.value = ''; renderPublicationSearch(); globSearch.focus();
+  } else if (e.target === globSearch && e.key === 'Enter' && publicationSearchMatches.length === 1) {
+    e.preventDefault(); selectPublicationSearchMatch(activePublicationSelector(), publicationSearchMatches[0].value);
+  }
+});
+// Observe only the two existing selectors. Search never fetches a collection or calls the media APIs.
+const publicationOptionsObserver = new MutationObserver(renderPublicationSearch);
+for (const id of ['globProg', 'gPub']) publicationOptionsObserver.observe(document.getElementById(id), {
+  attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true
+});
 let bibleUiLang = '', gvReq = 0;
 function fillGlobalChapters(preferred) {
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap');
@@ -1312,8 +1438,12 @@ function refreshGlobalPicker(force) {
   // the program picker always follows the chosen category
   refreshGlobalPrograms(gc.value === prevColl ? prevProg : (!globTouched && gc.value === SEL.coll ? SEL.key : ''));
 }
-document.getElementById('globColl').addEventListener('change', () => { globTouched = true; refreshGlobalPrograms(''); });
+document.getElementById('globColl').addEventListener('change', () => {
+  globTouched = true; globExplicitProgram = null; globProgramMissing = false;
+  globSearch.value = ''; renderPublicationSearch(); refreshGlobalPrograms('');
+});
 document.getElementById('globApply').addEventListener('click', async () => {
+  if (document.getElementById('globApply').disabled) return;
   const coll = document.getElementById('globColl').value;
   const isBible = coll === 'BIBLE', isPubs = coll === 'PUBS';
   const nk = isBible ? bibleKey(+document.getElementById('gBook').value, +document.getElementById('gChap').value, +document.getElementById('gVerse').value || 0)
@@ -1515,6 +1645,9 @@ function applyI18n() {
   document.getElementById('addAll').textContent = t('addAll');
   document.getElementById('globColl').setAttribute('aria-label', t('globCollLbl'));
   document.getElementById('globProg').setAttribute('aria-label', t('globProgLbl'));
+  globSearch.placeholder = t('globSearchPh');
+  globSearch.setAttribute('aria-label', t('globSearchPh'));
+  renderPublicationSearch();
   document.getElementById('addSearch').setAttribute('aria-label', t('searchPh'));
   document.getElementById('addList').setAttribute('aria-label', t('langListLbl'));
   document.getElementById('langES').setAttribute('aria-label', t('langEsTip'));

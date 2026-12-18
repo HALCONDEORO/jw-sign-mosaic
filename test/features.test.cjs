@@ -648,7 +648,7 @@ test('"For all" follows the restored mosaic selection until the user picks a sec
   assert.equal(p(keys,{coll:'BIBLE',key:'bible_19_23_4'},'BIBLE','VODMusicVideos',true),'VODMusicVideos','the user picked a section: it is kept');
   assert.equal(p(keys,{coll:'',key:''},'VODMusicVideos','',false),'VODMusicVideos','no selection: first tile section');
   assert.equal(p(keys,{coll:'GONE',key:'x'},'','',false),'','unknown section is ignored');
-  assert.match(script,/addEventListener\('change', \(\) => \{ globTouched = true;/);
+  assert.match(script,/addEventListener\('change', \(\) => \{\s*globTouched = true;/);
   assert.match(script,/pickGlobalColl\(\[\.\.\.gc\.options\]/);
 });
 
@@ -1241,4 +1241,45 @@ test('a selection from the cached listing loads while the API hangs and wins ove
   await p; // the late refresh must not override the choice
   assert.equal(e.prog,'cachedB');assert.equal(w.video.src,'https://cdn/cachedB_r240P.mp4','no reload over the user choice');
   assert.equal(e.sel.children.length,3,'the live list still replaced the options');
+});
+
+
+test('global publication search matches title words regardless of case, accents, or punctuation',()=>{
+  const c=vm.createContext({});
+  vm.runInContext([grab(/function publicationSearchKey\([\s\S]*?\n}\n/),grab(/function matchingPublications\([\s\S]*?\n}\n/)].join('\n'),c);
+  const entries=[{value:'gwt',label:'«Tu palabra es la verdad». La Biblia libro a libro',aliases:['God’s Word Is Truth—A Handbook to the Bible','gwt']},{value:'example',label:'Guía para Éxodo'},{value:'different',label:'Otro vídeo'}];
+  const match=q=>Array.from(vm.runInContext('matchingPublications',c)(entries,q),e=>e.value);
+  assert.deepEqual(match('verdad biblia'),['gwt']);assert.deepEqual(match('god s truth'),['gwt']);
+  assert.deepEqual(match('GWT'),['gwt']);assert.deepEqual(match('EXODO'),['example']);
+  assert.deepEqual(match('unknown'),[]);assert.deepEqual(match('   '),[]);assert.deepEqual(match('!!'),[]);
+});
+
+test('January publication uses only the exact reviewed track IDs, even as more tracks appear',async()=>{
+  const c=pubCtx({fetchJSON:async u=>{
+    const lang=new URL(u).searchParams.get('langwritten');
+    if(lang==='ISG')throw new Error('HTTP 404');
+    const tracks=lang==='ASL'?[1,4,260,270]:[260];
+    return {files:{[lang]:{MP4:tracks.map(n=>pubFile(n,240))}}};
+  }});
+  const run=x=>vm.runInContext(x,c);
+  assert.deepEqual(Array.from(run("PUB_BY.get('gwt')[1]")),[1,4,260]);
+  assert.equal(run("parsePubKey('pub_gwt_3').track"),3);
+  const asl=await run("fetchPubMedia('ASL','gwt')"), lsm=await run("fetchPubMedia('LSM','gwt')");
+  assert.deepEqual([...asl.tracks.keys()],[1,4,260]);assert.deepEqual([...lsm.tracks.keys()],[260]);
+  assert.equal((await run("fetchPubMedia('ISG','gwt')")).state,'none');
+  const w=pubFillWorld({state:'none'});
+  await vm.runInContext('fillPub',w.c)(w.entry,'pub_gwt_3');
+  assert.deepEqual(w.log,[['unavailable','pub_gwt_3']]);assert.equal(w.entry.video.src,'');
+  assert.equal(w.entry.sel.selectedIndex,0);assert.match(w.entry.sel.options[0].textContent,/Tu palabra es la verdad/);
+});
+
+
+test('live global catalogue refresh preserves a newly chosen key or leaves it unselected, never falling back',()=>{
+  const c=vm.createContext({normKey:r=>r.naturalKey});
+  vm.runInContext(grab(/function globalProgramIndex\([\s\S]*?\n}\n/),c);
+  const choose=vm.runInContext('globalProgramIndex',c), prior={naturalKey:'prior'}, next={naturalKey:'next'};
+  assert.equal(choose([prior,next],'prior','next'),1);
+  assert.equal(choose([prior],'prior','next'),-1);
+  assert.equal(choose([prior],'prior',''),0);
+  assert.equal(choose([],'prior','next'),-1);
 });
