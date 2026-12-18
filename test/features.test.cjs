@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(__dirname+'/../index.html','utf8'),script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const grab=(re)=>script.match(re)[0];
+const formatHelpers=[grab(/function progressiveVideo\([\s\S]*?\n}/),grab(/function videoQuality\([\s\S]*?\n}/),grab(/function publishedVideoFiles\([\s\S]*?\n}/)].join('\n');
 const ctx=vm.createContext({URLSearchParams,Number,Math,String,Array});
 vm.runInContext([
   grab(/function syncTarget\([\s\S]*?\n}/),
@@ -211,7 +212,7 @@ test('native mute of the audible tile silences all; native volume change moves t
 // --- listing errors: partial results are kept, flagged and retried; empty is not a failure ---
 function listWorld(handler){
   const c=vm.createContext({API:'A',fetchJSON:async(u)=>handler(u),Array,Promise});
-  vm.runInContext([grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);return c;
+  vm.runInContext([formatHelpers,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);return c;
 }
 const vid=(k)=>({type:'video',naturalKey:k,title:k,languageAgnosticNaturalKey:k});
 test('fetchCollection: top-level failure is failed, genuinely empty is not',async()=>{
@@ -280,7 +281,7 @@ function tileWorld(handler){
   const c=vm.createContext({clearTimeout,setTimeout,Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:'en',tiles:new Map(),fetchJSON:async u=>handler(u),
     document:{createElement:()=>el(),getElementById:()=>retryBtn},
     t:(k)=>k==='retryFailed'?(n=>'retry '+n):k,saveState(){},refreshGlobalPicker(){},sortTiles(){}});
-  vm.runInContext([grab(/function normKey\([^\n]*/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/),grab(/function pickFile\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),
+  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/),grab(/function pickFile\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),
     grab(/function pickRes\([\s\S]*?\n}/),grab(/function fileOptions\([\s\S]*?\n}/),'let qualityPref = 240;',
     grab(/function setStatus\([\s\S]*?\n}/),grab(/function statusFailed\([^\n]*/),grab(/function isFailed\([^\n]*/),grab(/function updateRetryUI\([\s\S]*?\n}/),
     grab(/function markUnavailable\([\s\S]*?\n}/),grab(/function holdIndeterminate\([\s\S]*?\n}/),grab(/function cancelRetry\([^\n]*\n/),grab(/async function loadTileProgram\([\s\S]*?\n}/),
@@ -371,7 +372,7 @@ test('unavailable cell is black with translated text, no other video',()=>{
   assert.match(html,/\.tile\.novideo \.nomsg \{ display:flex;[^}]*background:#000/);
   assert.match(html,/\.tile\.novideo video \{ display:none; \}/);
   assert.match(script,/nomsg\.textContent = t\('naText'\)/);
-  assert.match(script,/x\.nomsg\.textContent = t\('naText'\)/);
+  assert.match(script,/x\.nomsg\.textContent = t\(x\.tile\.classList\.contains\('verse-format-pending'\) \? 'verseFormatPending' : 'naText'\)/);
   assert.match(script,/naText: 'No disponible en esta lengua'/);
   assert.ok(dictKeys('es').includes('naText')&&dictKeys('en').includes('naText'));
 });
@@ -387,7 +388,7 @@ function titleWorld(byCode,lang){
   const calls=[];
   const c=vm.createContext({Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:lang,tiles:new Map(),
     fetchJSON:async u=>{const code=u.split('/categories/')[1].split('/')[0];calls.push(code);const h=byCode[code];if(!h)throw new Error('HTTP 404');return h(u);}});
-  vm.runInContext([grab(/function normKey\([^\n]*/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',
+  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',
     grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/)].join('\n'),c);
   return {c,calls};
 }
@@ -537,7 +538,7 @@ test('Pause all: after it nothing replays by itself, including tiles added later
 // ---- Bible passage (book, chapter, verse) ----
 function bibleCtx(extra){
   const c=vm.createContext(Object.assign({Map,Number,Math,String,Array,Object,Promise,JSON,encodeURIComponent,setTimeout,clearTimeout,LANG:'es'},extra||{}));
-  vm.runInContext([grab(/const PUBMEDIA[^\n]*/),grab(/const BIBLE_NAMES[^\n]*/),grab(/const BIBLE_CHAPTERS[^\n]*/),grab(/let BIBLE_TIMEOUT[^\n]*/),grab(/function bibleKey\([^\n]*/),grab(/function parseBibleKey\([\s\S]*?\n}\n/),grab(/function bibleLabel\([^\n]*/),grab(/function timeToSec\([^\n]*/),'const bibleCache = new Map();',grab(/function fetchBibleChapter\([\s\S]*?\n}\n/),grab(/function pickRes\([\s\S]*?\n}/),'let qualityPref = 240;'].join('\n'),c);
+  vm.runInContext([formatHelpers,grab(/const PUBMEDIA[^\n]*/),grab(/const BIBLE_NAMES[^\n]*/),grab(/const BIBLE_CHAPTERS[^\n]*/),grab(/let BIBLE_TIMEOUT[^\n]*/),grab(/function bibleKey\([^\n]*/),grab(/function parseBibleKey\([\s\S]*?\n}\n/),grab(/function bibleLabel\([^\n]*/),grab(/function timeToSec\([^\n]*/),'const bibleCache = new Map();',grab(/function fetchBibleChapter\([\s\S]*?\n}\n/),grab(/function pickRes\([\s\S]*?\n}/),'let qualityPref = 240;'].join('\n'),c);
   return c;
 }
 test('Bible data: 66 books, 1189 chapters, names in ES and EN, strict keys',()=>{
@@ -772,7 +773,7 @@ test('verse loop wiring: events call the handlers, chosen verse sets loop, a new
 // --- Publications (books and brochures) ---
 function pubCtx(extra){
   const c=vm.createContext(Object.assign({Map,Number,Math,String,Array,Object,Promise,JSON,encodeURIComponent,setTimeout,clearTimeout,RegExp,LANG:'es'},extra||{}));
-  vm.runInContext([grab(/const PUB_MEDIA_URL[^\n]*/),grab(/let BIBLE_TIMEOUT[^\n]*/),grab(/const PUBS = \[[\s\S]*?\n\];/),grab(/const PUB_BY[^\n]*/),grab(/function pubKey\([^\n]*/),grab(/function parsePubKey\([\s\S]*?\n}\n/),grab(/function pubName\([^\n]*/),grab(/function pubLabel\([^\n]*/),'const pubCache = new Map();',grab(/function fetchPubMedia\([\s\S]*?\n}\n/),grab(/async function pubTrackTitles\([\s\S]*?\n}\n/),grab(/function pickRes\([\s\S]*?\n}/),'let qualityPref = 240;'].join('\n'),c);
+  vm.runInContext([formatHelpers,grab(/const PUB_MEDIA_URL[^\n]*/),grab(/let BIBLE_TIMEOUT[^\n]*/),grab(/const PUBS = \[[\s\S]*?\n\];/),grab(/const PUB_BY[^\n]*/),grab(/function pubKey\([^\n]*/),grab(/function parsePubKey\([\s\S]*?\n}\n/),grab(/function pubName\([^\n]*/),grab(/function pubLabel\([^\n]*/),'const pubCache = new Map();',grab(/function fetchPubMedia\([\s\S]*?\n}\n/),grab(/async function pubTrackTitles\([\s\S]*?\n}\n/),grab(/function pickRes\([\s\S]*?\n}/),'let qualityPref = 240;'].join('\n'),c);
   return c;
 }
 test('Publications: fixed list is well formed and keys are strictly validated',()=>{
@@ -937,7 +938,7 @@ test('Publication tile: without an interface-language title the label is neutral
 // ================= v1.3.0: quality picker, full share link, shortcuts, metadata cache, featured tile, PiP =================
 test('pickRes: highest at or below the preference, lowest when all are above, junk ignored',()=>{
   const c=vm.createContext({Array,Number,RegExp});
-  vm.runInContext(grab(/function pickRes\([\s\S]*?\n}/),c);
+  vm.runInContext(formatHelpers+grab(/function pickRes\([\s\S]*?\n}/),c);
   const opts=[{url:'https://cdn/a_r240P.mp4',res:240},{url:'https://cdn/a_r480P.mp4',res:480},{url:'https://cdn/a_r720P.mp4',res:720}];
   assert.equal(c.pickRes(opts,240),'https://cdn/a_r240P.mp4');
   assert.equal(c.pickRes(opts,480),'https://cdn/a_r480P.mp4');
@@ -949,7 +950,7 @@ test('pickRes: highest at or below the preference, lowest when all are above, ju
 });
 test('pickFile: 240p by default, the chosen quality when set, null without files',()=>{
   const c=vm.createContext({Array,Number,RegExp});
-  vm.runInContext(grab(/function pickRes\([\s\S]*?\n}/)+grab(/function fileOptions\([\s\S]*?\n}/)+'let qualityPref=240;'+grab(/function pickFile\([\s\S]*?\n}/),c);
+  vm.runInContext(formatHelpers+grab(/function pickRes\([\s\S]*?\n}/)+grab(/function fileOptions\([\s\S]*?\n}/)+'let qualityPref=240;'+grab(/function pickFile\([\s\S]*?\n}/),c);
   const media={files:[{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/a_r240P.mp4'},{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/a_r480P.mp4'},{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/a_r720P.mp4'}]};
   assert.equal(c.pickFile(media),'https://cdn/a_r240P.mp4','default stays the data-saving rendition');
   vm.runInContext('qualityPref=720;',c);
@@ -1056,7 +1057,7 @@ test('catalogue: a saved copy is used when the API fails, with its date shown; l
 });
 test('fetchCollection: a saved listing fills the selector when the API is down, flagged with its date',async()=>{
   const saved=[{naturalKey:'k1',title:'T1',group:'g',agnostic:'a1',files:[{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/k1_r240P.mp4'},{mimetype:'video/mp4',progressiveDownloadURL:'http://insecure/x.mp4'}]}];
-  const parts=()=>[grab(/function slimItem\([\s\S]*?\n}/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n');
+  const parts=()=>[formatHelpers,grab(/function slimItem\([\s\S]*?\n}/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n');
   const c=vm.createContext({API:'A',Array,Promise,JSON,Date,Number,Object,
     fetchJSON:async()=>{throw new Error('HTTP 500')},
     metaRead:k=>k==='coll:LSE:X'?{ts:1730000000000,data:saved}:null,metaWrite(){}});
@@ -1174,7 +1175,7 @@ test('setMainTile moves the featured tile to the top; the rest stay reachable an
 test('cachedListing revives a saved listing with its date; absent or expired returns null',()=>{
   const saved=[{naturalKey:'k1',title:'T1',group:'g',agnostic:'a1',files:[{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/k1_r240P.mp4'}]}];
   const c=vm.createContext({Array,JSON,Date,Number,Object,metaRead:(k)=>k==='coll:LSE:X'?{ts:1000,data:saved}:null});
-  vm.runInContext([grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);
+  vm.runInContext([formatHelpers,grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);
   const r=c.cachedListing('LSE','X');
   assert.equal(r.cachedTs,1000);assert.equal(r[0].media.files[0].progressiveDownloadURL,'https://cdn/k1_r240P.mp4');
   assert.equal(c.cachedListing('LSE','NOPE'),null);
@@ -1282,4 +1283,47 @@ test('live global catalogue refresh preserves a newly chosen key or leaves it un
   assert.equal(choose([prior],'prior','next'),-1);
   assert.equal(choose([prior],'prior',''),0);
   assert.equal(choose([],'prior','next'),-1);
+});
+
+test('Full Bible chapter accepts M4V-only files without enabling a new verse source',async()=>{
+  const files={ISL:{M4V:[{booknum:66,pub:'nwt',track:21,file:{url:'https://cdn/re_r240P.m4v'},mimetype:'video/x-m4v',label:'240p',duration:632.565899},
+    {booknum:66,pub:'nwt',track:21,file:{url:'https://cdn/re_r480P.m4v?download=true'},mimetype:'video/x-m4v',duration:632.565899,markers:{markers:[{verseNumber:4,startTime:'00:00:55.522'}]}},
+    {booknum:65,pub:'nwt',track:21,file:{url:'https://cdn/wrong_r480P.m4v'},markers:{markers:[{verseNumber:5,startTime:'00:01:22.549'}]}}],
+    '3GP':[{track:21,file:{url:'https://cdn/re_r144P.3gp'}}]}};
+  const c=bibleCtx({fetchJSON:async url=>{assert.match(url,/fileformat=MP4%2CM4V/);return {files};}});
+  const r=await vm.runInContext("fetchBibleChapter('ISL',66,21)",c);
+  assert.equal(r.state,'ok');assert.match(r.src,/r240P\.m4v$/);assert.equal(r.verses.size,0);assert.equal(r.verseOptions.length,0);assert.equal(r.m4vOnly,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.options.map(x=>x.res))),[240,480]);
+});
+
+test('Book track pairing accepts M4V but ignores audio, 3GP and foreign-publication tracks',async()=>{
+  const c=pubCtx({fetchJSON:async url=>{assert.match(url,/fileformat=MP4%2CM4V/);return {files:{LSE:{M4V:[
+    {pub:'jy',track:148,title:'El camino',mimetype:'video/x-m4v',label:'240p',file:{url:'https://cdn/jy_r240P.m4v'}},
+    {pub:'other',track:149,mimetype:'video/x-m4v',file:{url:'https://cdn/wrong.m4v'}}],
+    MP4:[{pub:'jy',track:150,mimetype:'audio/mp4',file:{url:'https://cdn/audio.mp4'}}],
+    '3GP':[{pub:'jy',track:151,mimetype:'video/3gpp',file:{url:'https://cdn/low.3gp'}}]}}};}});
+  const r=await vm.runInContext("fetchPubMedia('LSE','jy')",c);
+  assert.equal(r.state,'ok');assert.equal(r.tracks.get(148).src,'https://cdn/jy_r240P.m4v');assert.equal(r.tracks.get(148).res,240);
+});
+
+test('M4V survives Mediator metadata cache and quality selection, unlike audio or 3GP',()=>{
+  const files=[{mimetype:'video/x-m4v',progressiveDownloadURL:'https://cdn/movie.m4v',label:'240p'},
+    {mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/movie_r480P.mp4?x=1'},
+    {mimetype:'video/3gpp',progressiveDownloadURL:'https://cdn/movie_r144P.3gp'},
+    {mimetype:'audio/mp4',progressiveDownloadURL:'https://cdn/audio.mp4'},
+    {mimetype:'video/x-m4v',progressiveDownloadURL:'http://cdn/clear.m4v'}];
+  const c=vm.createContext({files});
+  vm.runInContext([formatHelpers,grab(/function slimItem\([\s\S]*?\n}/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function fileOptions\([\s\S]*?\n}/),grab(/function pickRes\([\s\S]*?\n}/)].join('\n'),c);
+  const opts=vm.runInContext("fileOptions(reviveItem(slimItem({naturalKey:'a',title:'A',media:{files}})).media)",c);
+  assert.deepEqual(JSON.parse(JSON.stringify(opts.map(x=>x.res))),[240,480]);
+  c.opts=opts;assert.equal(vm.runInContext('pickRes(opts,240)',c),'https://cdn/movie.m4v');
+});
+
+test('M4V chapter can play from 0 and an exact verse explains that playback is not verified',async()=>{
+  const r={state:'ok',src:'https://cdn/is_r240P.m4v',options:[{url:'https://cdn/is_r240P.m4v',res:240}],verseOptions:[],verses:new Map(),m4vOnly:true};
+  let w=fillWorld(r);
+  const fill=vm.runInContext('fillBible',w.c);
+  await fill(w.entry,'bible_66_21');assert.deepEqual(w.log,[['load','bible_66_21',0,false,'https://cdn/is_r240P.m4v']]);
+  w=fillWorld(r);w.entry.nomsg={textContent:''};w.c.t=k=>k;await vm.runInContext('fillBible',w.c)(w.entry,'bible_66_21_4');
+  assert.equal(w.entry.video.src,'');assert.equal(w.entry.sel.selectedIndex,0);assert.deepEqual(w.log,[['unavailable','bible_66_21_4']]);assert.equal(w.entry.nomsg.textContent,'verseFormatPending');
 });
