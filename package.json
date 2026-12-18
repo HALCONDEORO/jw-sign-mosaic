@@ -1,6 +1,6 @@
 {
   "name": "jw-sign-mosaic",
-  "version": "1.3.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Watch jw.org sign-language videos in many sign languages at once (single-page app, no build step).",
   "license": "MIT",

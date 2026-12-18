@@ -432,6 +432,19 @@ async function fetchJSON(url, timeoutMs = 12000) { // bounded: a hung API must n
   } finally { if (timer) clearTimeout(timer); }
 }
 
+// The tile and translated titles can ask for the same category at the same time.
+// Share only that in-flight response. Each caller still owns its result, stale-work guard and cache policy.
+const pendingCategories = new Map();
+function fetchCategoryJSON(code, key) {
+  const url = `${API}/categories/${code}/${key}?detailed=1&clientType=www`;
+  let pending = pendingCategories.get(url);
+  if (!pending) {
+    pending = fetchJSON(url).finally(() => pendingCategories.delete(url));
+    pendingCategories.set(url, pending);
+  }
+  return pending;
+}
+
 // JW uses the same progressive HTML5 playback path for MP4 and M4V. Do not accept audio-only files,
 // subtitles, or a 3GP container whose advertised MIME does not establish browser support for its codec.
 function progressiveVideo(f) {
@@ -470,7 +483,7 @@ async function fetchCollection(code, collKey, current) {
   const out = [];
   const mkey = 'coll:' + code + ':' + collKey;
   try {
-    const d = await fetchJSON(`${API}/categories/${code}/${collKey}?detailed=1&clientType=www`);
+    const d = await fetchCategoryJSON(code, collKey);
     if (current && !current()) return out;
     const cat = d.category || {};
     const own = (cat.media || []).filter(m => m.type === 'video');
@@ -482,7 +495,7 @@ async function fetchCollection(code, collKey, current) {
         for (const m of media.filter(x => x.type === 'video')) out.push({ naturalKey: m.naturalKey, title: m.title, group: sub.name || sub.key, media: m, agnostic: m.languageAgnosticNaturalKey });
       } else if (sub.key && sub.key !== collKey) {
         try {
-          const sd = await fetchJSON(`${API}/categories/${code}/${sub.key}?detailed=1&clientType=www`);
+          const sd = await fetchCategoryJSON(code, sub.key);
           const scat = sd.category || {};
           for (const m of (scat.media || []).filter(x => x.type === 'video')) {
             out.push({ naturalKey: m.naturalKey, title: m.title, group: sub.name || sub.key, media: m, agnostic: m.languageAgnosticNaturalKey });
@@ -526,9 +539,10 @@ function verseEnd(verses, start) {
 // Wrap only on a real crossing of endAt while playing: the previous sample was before the end and this one is at or after it.
 // A manual seek re-bases the previous sample (see onVerseSeek), so seeking to or past the end never rewinds.
 function loopVerse(x) { // true when the tile wrapped back to the start of its verse
+  if (!x.loop) return false; // full videos have no verse boundary to sample
   const v = x.video, prev = x.loopPrev, cur = v.currentTime;
   x.loopPrev = cur;
-  if (!x.loop || !Number.isFinite(x.startAt) || !Number.isFinite(x.endAt) || v.paused || v.ended || v.seeking || syncing || v.src !== x.loopSrc) return false;
+  if (!Number.isFinite(x.startAt) || !Number.isFinite(x.endAt) || v.paused || v.ended || v.seeking || syncing || v.src !== x.loopSrc) return false;
   if (Number.isFinite(prev) && prev < x.endAt && cur >= x.endAt) { v.currentTime = x.startAt; x.loopPrev = x.startAt; return true; }
   return false;
 }

@@ -12,6 +12,7 @@ vm.runInContext([
   grab(/function buildShareHash\([\s\S]*?\n}/),
   grab(/function parseShareHash\([\s\S]*?\n}/),
 ].join('\n'),ctx);
+const categoryRequests = [grab(/const pendingCategories[^\n]*/), grab(/function fetchCategoryJSON\([\s\S]*?\n}/)].join('\n');
 const COLLS=['StudioMonthlyPrograms','VODStudio','VODMusicVideos'];
 
 // --- synchronized start ---
@@ -212,9 +213,43 @@ test('native mute of the audible tile silences all; native volume change moves t
 // --- listing errors: partial results are kept, flagged and retried; empty is not a failure ---
 function listWorld(handler){
   const c=vm.createContext({API:'A',fetchJSON:async(u)=>handler(u),Array,Promise});
-  vm.runInContext([formatHelpers,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);return c;
+  vm.runInContext([formatHelpers,categoryRequests,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n'),c);return c;
 }
 const vid=(k)=>({type:'video',naturalKey:k,title:k,languageAgnosticNaturalKey:k});
+test('concurrent collection callers share requests but keep independent stale-work guards', async () => {
+  const pending = [], calls = [];
+  const c = listWorld(url => { calls.push(url); return new Promise(resolve => pending.push(resolve)); });
+  let live = true;
+  const stale = c.fetchCollection('LSE', 'X', () => live);
+  const kept = c.fetchCollection('LSE', 'X');
+  assert.equal(calls.length, 1);
+  live = false;
+  pending.shift()({ category: { subcategories: [{ key: 'Y' }] } });
+  assert.equal((await stale).length, 0);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /\/LSE\/Y\?/);
+  pending.shift()({ category: { media: [{ type: 'video', naturalKey: 'v', title: 'Video' }] } });
+  assert.equal((await kept)[0].naturalKey, 'v');
+});
+
+test('category deduplication is in flight only; success and failure both allow a fresh request', async () => {
+  let calls = 0;
+  const c = listWorld(() => {
+    calls += 1;
+    if (calls === 3) throw new Error('HTTP 500');
+    return { category: {} };
+  });
+  const pair = () => Promise.all([c.fetchCollection('LSE', 'X'), c.fetchCollection('LSE', 'X')]);
+  assert.ok((await pair()).every(items => !items.failed));
+  assert.equal(calls, 1);
+  assert.ok((await pair()).every(items => !items.failed));
+  assert.equal(calls, 2);
+  assert.ok((await pair()).every(items => items.failed));
+  assert.equal(calls, 3);
+  assert.ok((await pair()).every(items => !items.failed));
+  assert.equal(calls, 4);
+});
+
 test('fetchCollection: top-level failure is failed, genuinely empty is not',async()=>{
   let r=await listWorld(()=>{throw new Error('HTTP 500')}).fetchCollection('LSE','X');assert.equal(r.failed,true);assert.equal(r.length,0);
   r=await listWorld(()=>({category:{}})).fetchCollection('LSE','X');assert.ok(!r.failed&&!r.partial);assert.equal(r.length,0);
@@ -281,7 +316,7 @@ function tileWorld(handler){
   const c=vm.createContext({clearTimeout,setTimeout,Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:'en',tiles:new Map(),fetchJSON:async u=>handler(u),
     document:{createElement:()=>el(),getElementById:()=>retryBtn},
     t:(k)=>k==='retryFailed'?(n=>'retry '+n):k,saveState(){},refreshGlobalPicker(){},sortTiles(){}});
-  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/),grab(/function pickFile\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),
+  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/),grab(/function pickFile\([\s\S]*?\n}/),categoryRequests,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),
     grab(/function pickRes\([\s\S]*?\n}/),grab(/function fileOptions\([\s\S]*?\n}/),'let qualityPref = 240;',
     grab(/function setStatus\([\s\S]*?\n}/),grab(/function statusFailed\([^\n]*/),grab(/function isFailed\([^\n]*/),grab(/function updateRetryUI\([\s\S]*?\n}/),
     grab(/function markUnavailable\([\s\S]*?\n}/),grab(/function holdIndeterminate\([\s\S]*?\n}/),grab(/function cancelRetry\([^\n]*\n/),grab(/async function loadTileProgram\([\s\S]*?\n}/),
@@ -388,7 +423,7 @@ function titleWorld(byCode,lang){
   const calls=[];
   const c=vm.createContext({Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:lang,tiles:new Map(),
     fetchJSON:async u=>{const code=u.split('/categories/')[1].split('/')[0];calls.push(code);const h=byCode[code];if(!h)throw new Error('HTTP 404');return h(u);}});
-  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',
+  vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),categoryRequests,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',
     grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/)].join('\n'),c);
   return {c,calls};
 }
@@ -717,6 +752,14 @@ test('loopVerse does nothing when paused, without loop, without an end marker, o
   const z=loopTile();z.video.currentTime=15;run(z);z.video.currentTime=30;c.syncing=true;assert.equal(run(z),false,'no wrap while syncing');c.syncing=false;
   const w=loopTile({loopSrc:'https://cdn/old.mp4'});w.video.currentTime=15;run(w);w.video.currentTime=30;assert.equal(run(w),false,'source changed');
   const x=loopTile();x.video.currentTime=26;assert.equal(run(x),false,'first sample after a (re)load is not a crossing');
+});
+test('polling complete videos never reads the native currentTime property', () => {
+  const c = loopCtx();
+  let reads = 0;
+  c.x = loopTile({ loop: false });
+  Object.defineProperty(c.x.video, 'currentTime', { get() { reads += 1; return 42; } });
+  for (let i = 0; i < 10; i++) assert.equal(vm.runInContext('loopVerse(x)', c), false);
+  assert.equal(reads, 0);
 });
 test('onVerseEnded: the last verse restarts only after natural playback to the chapter end; paused, stopped or non-loop tiles stay put',()=>{
   const c=loopCtx(),end=x=>{c.x=x;c.tiles=new Map([['ASL',x]]);return vm.runInContext('onVerseEnded(x)',c)};
@@ -1057,7 +1100,7 @@ test('catalogue: a saved copy is used when the API fails, with its date shown; l
 });
 test('fetchCollection: a saved listing fills the selector when the API is down, flagged with its date',async()=>{
   const saved=[{naturalKey:'k1',title:'T1',group:'g',agnostic:'a1',files:[{mimetype:'video/mp4',progressiveDownloadURL:'https://cdn/k1_r240P.mp4'},{mimetype:'video/mp4',progressiveDownloadURL:'http://insecure/x.mp4'}]}];
-  const parts=()=>[formatHelpers,grab(/function slimItem\([\s\S]*?\n}/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n');
+  const parts=()=>[formatHelpers,grab(/function slimItem\([\s\S]*?\n}/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),categoryRequests,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/)].join('\n');
   const c=vm.createContext({API:'A',Array,Promise,JSON,Date,Number,Object,
     fetchJSON:async()=>{throw new Error('HTTP 500')},
     metaRead:k=>k==='coll:LSE:X'?{ts:1730000000000,data:saved}:null,metaWrite(){}});
