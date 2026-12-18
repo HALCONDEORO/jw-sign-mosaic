@@ -198,6 +198,7 @@ const I18N = {
     partialTip: 'La lista de publicaciones está incompleta. Usa Reintentar fallidas.',
     listIncomplete: 'La lista está incompleta y no se encontró la publicación elegida. Toca aquí o usa Reintentar fallidas.',
     naText: 'No disponible en esta lengua',
+    verseFormatPending: 'El capítulo está disponible. La reproducción de este versículo en este formato aún no está verificada.',
     qualLbl: 'Calidad', qualTip: 'Calidad de vídeo: se aplica al momento a los vídeos ya cargados',
     q240: 'Ahorro (240p)', q480: 'Estándar (480p)', q720: 'Alta (720p)',
     mainTip: 'Ver esta lengua en grande', unmainTip: 'Restablecer el tamaño normal',
@@ -243,6 +244,7 @@ const I18N = {
     partialTip: 'The publication list is incomplete. Use Retry failed.',
     listIncomplete: 'The list is incomplete and the chosen publication was not found. Tap here or use Retry failed.',
     naText: 'Not available in this language',
+    verseFormatPending: 'The chapter is available. Playback for this verse in this format is not yet verified.',
     qualLbl: 'Quality', qualTip: 'Video quality: applies right away to already loaded videos',
     q240: 'Saver (240p)', q480: 'Standard (480p)', q720: 'High (720p)',
     mainTip: 'Feature this language', unmainTip: 'Back to normal size',
@@ -425,14 +427,29 @@ async function fetchJSON(url, timeoutMs = 12000) { // bounded: a hung API must n
   } finally { if (timer) clearTimeout(timer); }
 }
 
+// JW uses the same progressive HTML5 playback path for MP4 and M4V. Do not accept audio-only files,
+// subtitles, or a 3GP container whose advertised MIME does not establish browser support for its codec.
+function progressiveVideo(f) {
+  return !!f && /^(video\/mp4|video\/x-m4v)$/i.test(f.mimetype || '') && /^https:\/\//i.test(f.progressiveDownloadURL || '');
+}
+function videoQuality(file, url) {
+  const quality = /^(\d+)p$/i.exec(file.label || '') || /_r(\d+)p\.(?:mp4|m4v)(?:[?#]|$)/i.exec(url);
+  return quality ? Number(quality[1]) : 9999;
+}
+function publishedVideoFiles(response, code, formats = ['MP4', 'M4V']) {
+  const files = ((response.files || {})[code] || {});
+  return formats.flatMap(format => (Array.isArray(files[format]) ? files[format] : [])
+    .filter(f => f && f.file && /^https:\/\//i.test(f.file.url || '') &&
+      (!f.mimetype || /^(video\/mp4|video\/x-m4v)$/i.test(f.mimetype))));
+}
 function slimItem(it) { // metadata cache: titles and file links only, never the videos themselves
   return { naturalKey: it.naturalKey, title: it.title, group: it.group, agnostic: it.agnostic,
-    files: ((it.media && it.media.files) || []).filter(f => f && f.mimetype === 'video/mp4' && typeof f.progressiveDownloadURL === 'string')
-      .map(f => ({ mimetype: f.mimetype, progressiveDownloadURL: f.progressiveDownloadURL })) };
+    files: ((it.media && it.media.files) || []).filter(progressiveVideo)
+      .map(f => ({ mimetype: f.mimetype, progressiveDownloadURL: f.progressiveDownloadURL, label: f.label })) };
 }
 function reviveItem(it) { // a saved listing is data, not truth: every entry is re-validated
   if (!it || typeof it.naturalKey !== 'string' || typeof it.title !== 'string') return null;
-  const files = (Array.isArray(it.files) ? it.files : []).filter(f => f && f.mimetype === 'video/mp4' && /^https:\/\//.test(f.progressiveDownloadURL || ''));
+  const files = (Array.isArray(it.files) ? it.files : []).filter(progressiveVideo);
   return { naturalKey: it.naturalKey, title: it.title, group: typeof it.group === 'string' ? it.group : '', agnostic: typeof it.agnostic === 'string' ? it.agnostic : undefined, media: { files } };
 }
 // Returns [{naturalKey,title,group,media,agnostic}] flattening one subcategory level.
@@ -478,8 +495,8 @@ async function fetchCollection(code, collKey) {
 // ---- Bible passage (book, chapter, verse) -----------------------------------------------------------
 // The sign-language Bible is not in the mediator listings: it comes from the pub-media API, one video per chapter, with verse markers.
 // Names and chapter counts were checked against that API (66 books, 1189 chapters).
-const PUB_MEDIA_URL = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&fileformat=MP4&alllangs=0&pub=';
-const PUBMEDIA = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&pub=nwt&fileformat=MP4&alllangs=0';
+const PUB_MEDIA_URL = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&fileformat=MP4%2CM4V&alllangs=0&pub=';
+const PUBMEDIA = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&pub=nwt&fileformat=MP4%2CM4V&alllangs=0';
 const BIBLE_NAMES = {"en": ["Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel", "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalms", "Proverbs", "Ecclesiastes", "Song of Solomon (Canticles)", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos", "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi", "Matthew", "Mark", "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians", "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon", "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation"], "es": ["Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes", "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios", "Eclesiastés", "El Cantar de los Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás", "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Ageo", "Zacarías", "Malaquías", "Mateo", "Marcos", "Lucas", "Juan", "Hechos", "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Revelación (Apocalipsis)"]};
 const BIBLE_CHAPTERS = [50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 10, 42, 150, 31, 12, 8, 66, 52, 5, 48, 12, 14, 3, 9, 1, 4, 7, 3, 3, 3, 2, 14, 4, 28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22];
 function bibleKey(b, c, v) { return 'bible_' + b + '_' + c + (v ? '_' + v : ''); }
@@ -529,13 +546,15 @@ function fetchBibleChapter(code, book, chapter) {
       let d;
       try { d = await fetchJSON(PUBMEDIA + '&langwritten=' + encodeURIComponent(code) + '&booknum=' + book + '&track=' + chapter); }
       catch (e) { return /HTTP 404/.test(String(e && e.message)) ? { state: 'none' } : { state: 'failed' }; }
-      const files = ((d.files || {})[code] || {}).MP4 || [];
-      const withRes = files.filter(f => f && f.file && /^https:\/\//.test(f.file.url || '') && f.track === chapter)
-        .map(f => ({ f, res: +((/_r(\d+)P\.mp4/.exec(f.file.url) || [])[1] || 9999) })).sort((a, b) => a.res - b.res);
+      const sameChapter = f => f.track === chapter && (f.booknum == null || f.booknum === book) && (!f.pub || f.pub === 'nwt');
+      const mp4 = publishedVideoFiles(d, code, ['MP4']).filter(sameChapter);
+      const m4v = publishedVideoFiles(d, code, ['M4V']).filter(sameChapter);
+      const files = [...mp4, ...m4v];
+      const withRes = files.map(f => ({ f, res: videoQuality(f, f.file.url) })).sort((a, b) => a.res - b.res);
       if (!withRes.length) return { state: 'none' };
       const verses = new Map();
-      for (const f of files) for (const mk of ((f.markers && f.markers.markers) || [])) { const sec = timeToSec(mk.startTime); if (Number.isFinite(sec) && Number.isInteger(mk.verseNumber) && !verses.has(mk.verseNumber)) verses.set(mk.verseNumber, sec); }
-      return { state: 'ok', src: withRes[0].f.file.url, duration: withRes[0].f.duration, verses, options: withRes.map(w => ({ url: w.f.file.url, res: w.res })) };
+      for (const f of mp4) for (const mk of ((f.markers && f.markers.markers) || [])) { const sec = timeToSec(mk.startTime); if (Number.isFinite(sec) && Number.isInteger(mk.verseNumber) && !verses.has(mk.verseNumber)) verses.set(mk.verseNumber, sec); }
+      return { state: 'ok', src: withRes[0].f.file.url, duration: withRes[0].f.duration, verses, options: withRes.map(w => ({ url: w.f.file.url, res: w.res })), verseOptions: withRes.filter(w => mp4.includes(w.f)).map(w => ({ url: w.f.file.url, res: w.res })), m4vOnly: !mp4.length && !!m4v.length };
     })();
     let timer;
     const p = Promise.race([work, new Promise(res => { timer = setTimeout(() => res({ state: 'failed' }), BIBLE_TIMEOUT); })]);
@@ -592,9 +611,8 @@ function pickRes(options, target) {
   return (below || low).url;
 }
 function fileOptions(media) {
-  return (media.files || [])
-    .filter(f => f.mimetype === 'video/mp4' && f.progressiveDownloadURL)
-    .map(f => ({ url: f.progressiveDownloadURL, res: +((/_r(\d+)P\.mp4/.exec(f.progressiveDownloadURL) || [])[1] || 9999) }));
+  return (media.files || []).filter(progressiveVideo)
+    .map(f => ({ url: f.progressiveDownloadURL, res: videoQuality(f, f.progressiveDownloadURL) }));
 }
 function pickFile(media) {
   return pickRes(fileOptions(media), qualityPref) || null;
@@ -809,7 +827,8 @@ async function loadTileProgram(entry, item) {
   entry.fileOptions = item ? (item.fileOptions || (item.media ? fileOptions(item.media) : null)) : null;
   entry.shouldPlay = false; // a new source always loads paused
   if (item) entry.want = '';
-  tile.classList.remove('indet');
+  tile.classList.remove('indet', 'verse-format-pending');
+  if (entry.nomsg) entry.nomsg.textContent = t('naText');
   entry.startAt = undefined; entry.endAt = undefined; entry.loop = false; entry.note.textContent = '';
   if (!item) {
     tile.classList.add('novideo');
@@ -846,7 +865,8 @@ async function fillBible(entry, key, listOnly) {
   entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load();
   entry.items = []; entry.partial = false; entry.sel.classList.remove('partial'); entry.sel.title = '';
   entry.prog = ''; entry.want = key;
-  entry.tile.classList.remove('novideo', 'indet');
+  entry.tile.classList.remove('novideo', 'indet', 'verse-format-pending');
+  if (entry.nomsg) entry.nomsg.textContent = t('naText');
   entry.sel.innerHTML = '';
   const o = document.createElement('option'); o.value = key; o.textContent = bibleLabel(p); entry.sel.appendChild(o);
   entry.sel.selectedIndex = 0;
@@ -861,9 +881,16 @@ async function fillBible(entry, key, listOnly) {
     setStatus(entry, 'loadErr', 'network', true); saveState(); sortTiles(); return;
   }
   if (r.state === 'none') { markUnavailable(entry, key); return; } // this language has no such chapter: black cell, never another passage
+  if (p.verse && r.m4vOnly) {
+    markUnavailable(entry, key); entry.sel.selectedIndex = 0;
+    entry.tile.classList.add('verse-format-pending');
+    if (entry.nomsg) entry.nomsg.textContent = t('verseFormatPending');
+    return;
+  }
   const start = p.verse ? r.verses.get(p.verse) : 0;
   if (p.verse && !Number.isFinite(start)) { markUnavailable(entry, key); return; } // this language has no marker for that verse: black cell, never the chapter from its start
-  const item = { naturalKey: key, title: bibleLabel(p), group: '', media: null, bibleSrc: r.options ? pickRes(r.options, qualityPref) : r.src, fileOptions: r.options || null, startAt: Number.isFinite(start) ? start : 0, endAt: Number.isFinite(start) ? verseEnd(r.verses, start) : undefined, loop: !!(p.verse && Number.isFinite(start)) };
+  const options = (p.verse && r.verseOptions) || r.options; // do not alter the existing MP4 verse route in this chapter-format change
+  const item = { naturalKey: key, title: bibleLabel(p), group: '', media: null, bibleSrc: options ? pickRes(options, qualityPref) : r.src, fileOptions: options || null, startAt: Number.isFinite(start) ? start : 0, endAt: Number.isFinite(start) ? verseEnd(r.verses, start) : undefined, loop: !!(p.verse && Number.isFinite(start)) };
   entry.items = [item];
   entry.sel.selectedIndex = 0;
   await loadTileProgram(entry, item);
@@ -958,14 +985,14 @@ function fetchPubMedia(lang, code) {
       catch (e) { return /HTTP 404/.test(String(e && e.message)) ? { state: 'none' } : { state: 'failed' }; }
       const expected = PUB_BY.get(code)[1];
       const single = expected.length === 1;
-      const files = (((d.files || {})[lang] || {}).MP4 || []).filter(f => f && f.file && /^https:\/\//.test(f.file.url || ''));
+      const files = publishedVideoFiles(d, lang).filter(f => !f.pub || f.pub === code);
       if (single && new Set(files.map(f => f.track)).size > 1) return { state: 'none' }; // a single-video publication must have exactly one track
       const best = new Map(); // track -> { title, options: every resolution }
       for (const f of files) {
         const tr = single ? expected[0] : f.track; // a single-video publication needs no pairing
         if (!Number.isInteger(tr)) continue;
         if (code === 'gwt' && !expected.includes(tr)) continue; // this book is being released in parts: only use checked track IDs
-        const res = +((/_r(\d+)P\.mp4/.exec(f.file.url) || [])[1] || 9999);
+        const res = videoQuality(f, f.file.url);
         let cur = best.get(tr);
         if (!cur) { cur = { title: f.title || '', options: [] }; best.set(tr, cur); }
         cur.options.push({ url: f.file.url, res });
@@ -1005,7 +1032,8 @@ async function fillPub(entry, key, listOnly) {
   entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load();
   entry.items = []; entry.partial = false; entry.sel.classList.remove('partial'); entry.sel.title = '';
   entry.prog = ''; entry.want = key;
-  entry.tile.classList.remove('novideo', 'indet');
+  entry.tile.classList.remove('novideo', 'indet', 'verse-format-pending');
+  if (entry.nomsg) entry.nomsg.textContent = t('naText');
   entry.sel.innerHTML = '';
   const o = document.createElement('option'); o.value = key; o.textContent = pubLabel(p); entry.sel.appendChild(o);
   entry.sel.selectedIndex = 0;
@@ -1692,7 +1720,7 @@ function setLang(l) {
       x.status.textContent = (typeof v === 'function') ? v(x.statusArg) : v;
     }
     x.sel.title = x.partial ? t('partialTip') : '';
-    x.nomsg.textContent = t('naText');
+    x.nomsg.textContent = t(x.tile.classList.contains('verse-format-pending') ? 'verseFormatPending' : 'naText');
     x.tile.querySelector('.audio').title = t('audioTip');
     x.tile.querySelector('.audio').setAttribute('aria-label', t('audioTip'));
     x.tile.querySelector('.fs').title = t('fsTip');
