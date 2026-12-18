@@ -11,7 +11,7 @@ test('duplicates and spoken languages excluded',()=>assert.equal(context.remaini
 test('already selected catalogue is empty',()=>assert.equal(context.remainingLanguages(catalog,catalog.map(x=>x.code)).length,0));
 test('no forced 16 limit on add or restoration',()=>{assert.doesNotMatch(script,/MAX_TILES|slice\(0,\s*16\)/)});
 test('bulk add is explicit and confirmed',()=>{assert.match(script,/confirm\(t\('confirmAll'\)\(pending.length\)\)/);assert.doesNotMatch(script.slice(script.indexOf('(async function init()')),/addCatalogLanguages\(/)});
-test('bulk add sequential and stoppable',()=>{assert.match(script,/if \(stopAddingAll \|\| gen !== mosaicGen\) break/);assert.match(script,/await addTile\(/);assert.match(script,/finally \{/)});
+test('bulk add mounts immediately and the viewport queue is bounded and pausable',()=>{assert.match(script,/mounted\.push\(addTile/);assert.match(script,/await Promise\.all\(mounted\)/);assert.match(script,/BULK_WORKERS = 4/);assert.match(script,/!bulkPaused && waiting\.find\(j => j\.entry\.bulkVisible\)/);});
 test('strict publication is passed to translations',()=>assert.match(script,/fillPrograms\(entry, wantKey, !!wantKey\)/));
 test('restore filters against non-empty catalogue',()=>assert.equal(context.restoredLanguages([{code:'S1'},{code:'S2'},{code:'S1'},{code:'EN'}],catalog).length,2));
 test('catalogue failure preserves eight defaults',()=>assert.equal(context.restoredLanguages(['LSE','ASL','BSL','LSB','LSM','LSF','ISL','DGS'].map(code=>({code})),[]).length,8));
@@ -48,7 +48,8 @@ test('every getElementById target exists in the HTML',()=>{
   for(const id of ids) assert.ok(html.includes('id="'+id+'"'),'missing element #'+id);
 });
 test('applyI18n translates every static UI element',()=>{
-  for(const id of ['tTitle','tSub','playAll','pauseAll','syncAll','addBtn','addSearch','tForAll','globApply','tFooter','addAll','stopAdd','capacityNote'])
+  assert.match(script,/function updateBulkButton\(\)[\s\S]*?t\(bulkPaused \? 'resumeAdd' : 'stopAdd'\)/);
+  for(const id of ['tTitle','tSub','playAll','pauseAll','syncAll','addBtn','addSearch','tForAll','globApply','tFooter','addAll','capacityNote'])
     assert.match(script,new RegExp("getElementById\\('"+id+"'\\)[\\s\\S]{0,140}t\\('"),'applyI18n does not translate #'+id);
 });
 test('tooltips, aria labels and listbox are translated',()=>{

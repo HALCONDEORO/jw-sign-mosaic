@@ -179,8 +179,9 @@ const I18N = {
     failMsg: 'No se pudo cargar el vídeo. Toca aquí o usa Reintentar fallidas.',
     noVideoPub: 'Sin vídeo de esta publicación en esta lengua.',
     noMp4: 'Sin MP4 compatible.',
-    addAll: 'Añadir todas las lenguas del catálogo…', stopAdd: 'Detener adición',
-    confirmAll: n => 'Añadir ' + n + ' lenguas de signos más, una a una, manteniendo la publicación actual. No todas tendrán este vídeo. Muchas reproducciones pueden agotar la memoria, la batería o los datos. No se garantiza que tu dispositivo pueda reproducirlas todas. ¿Continuar?',
+    addAll: 'Añadir todas las lenguas del catálogo…', stopAdd: 'Pausar comprobaciones', resumeAdd: 'Reanudar comprobaciones',
+    checkPending: 'Pendiente de comprobar. Toca aquí para comprobar esta lengua.', checkReady: 'Listo para reproducir.',
+    confirmAll: n => 'Añadir ' + n + ' lenguas de signos más, manteniendo la publicación actual. No todas tendrán este vídeo. Muchas reproducciones pueden agotar la memoria, la batería o los datos. No se garantiza que tu dispositivo pueda reproducirlas todas. ¿Continuar?',
     adding: (n, total) => 'Añadiendo ' + n + ' de ' + total + '…',
     emptyCatalog: 'Catálogo no disponible. Puedes conservar tus lenguas guardadas e intentarlo más tarde.',
     allAdded: 'Todas las lenguas del catálogo ya están añadidas.',
@@ -225,8 +226,9 @@ const I18N = {
     failMsg: 'The video failed to load. Tap here or use Retry failed.',
     noVideoPub: 'No video of this publication in this language.',
     noMp4: 'No compatible MP4.',
-    addAll: 'Add all catalogue languages…', stopAdd: 'Stop adding',
-    confirmAll: n => 'Add ' + n + ' more sign languages, one at a time, keeping the current publication. This video may not exist in every language. Many streams may exhaust memory, battery or data. Your device is not guaranteed to play them all. Continue?',
+    addAll: 'Add all catalogue languages…', stopAdd: 'Pause checks', resumeAdd: 'Resume checks',
+    checkPending: 'Not checked yet. Tap here to check this language.', checkReady: 'Ready to play.',
+    confirmAll: n => 'Add ' + n + ' more sign languages, keeping the current publication. This video may not exist in every language. Many streams may exhaust memory, battery or data. Your device is not guaranteed to play them all. Continue?',
     adding: (n, total) => 'Adding ' + n + ' of ' + total + '…',
     emptyCatalog: 'Catalogue unavailable. Keep your saved languages and try again later.',
     allAdded: 'All catalogue languages have already been added.',
@@ -347,6 +349,7 @@ function saveState() {
 }
 function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); }
 function tileGroup(x) { // 0 = loads fine, 1 = load error (retriable), 2 = no video in this language
+  if (x.bulkManaged) return 0; // do not scroll through the catalogue by moving deferred cards underneath the viewport
   if (x.status && x.status.style.display !== 'none' && x.status.classList.contains('err') && x.statusKey !== 'slowMsg') return 1;
   return x.tile.classList.contains('novideo') ? 2 : 0;
 }
@@ -368,6 +371,7 @@ function sortTiles() { // featured tile first, then good tiles, load errors, una
 function setStatus(entry, key, arg, isErr) { // every visible status comes from the active dictionary
   entry.statusKey = key; entry.statusArg = arg;
   entry.status.style.display = '';
+  if (entry.bulkManaged) entry.status.tabIndex = key === 'checkPending' || isErr ? 0 : -1;
   entry.status.classList.toggle('err', !!isErr);
   const v = t(key);
   entry.status.textContent = (typeof v === 'function') ? v(arg) : v;
@@ -396,6 +400,7 @@ async function retryEntry(x) {
   const failedVideo = statusFailed(x);
   if (x.partial && (!failedVideo || x.video.src)) await fillPrograms(x, x.prog, false, false, true); // incomplete list: refetch it without touching the playing video
   if (!failedVideo) return;
+  if (x.bulkManaged && !x.video.src) { deferBulkEntry(x, x.coll, x.prog || x.want, true); return; }
   if (x.resetRetry) x.resetRetry();
   x.syncSkipSrc = ''; // a valid retry may resume this tile
   if (x.video.src) { // the file is known: just reload it
@@ -461,15 +466,17 @@ function cachedListing(code, collKey, maxAge = 7 * 24 * 3600 * 1000) { // a save
   } catch (e) {}
   return null;
 }
-async function fetchCollection(code, collKey) {
+async function fetchCollection(code, collKey, current) {
   const out = [];
   const mkey = 'coll:' + code + ':' + collKey;
   try {
     const d = await fetchJSON(`${API}/categories/${code}/${collKey}?detailed=1&clientType=www`);
+    if (current && !current()) return out;
     const cat = d.category || {};
     const own = (cat.media || []).filter(m => m.type === 'video');
     for (const m of own) out.push({ naturalKey: m.naturalKey, title: m.title, group: '', media: m, agnostic: m.languageAgnosticNaturalKey });
     for (const sub of (cat.subcategories || [])) {
+      if (current && !current()) return out; // expired bulk work must not issue later subcategory requests
       const media = sub.media || [];
       if (media.length) {
         for (const m of media.filter(x => x.type === 'video')) out.push({ naturalKey: m.naturalKey, title: m.title, group: sub.name || sub.key, media: m, agnostic: m.languageAgnosticNaturalKey });
@@ -692,6 +699,8 @@ async function startTogether() {
   const cancelled = () => gen !== syncGen;
   let skipped = 0;
   try {
+    if ([...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
+    if (cancelled()) return;
     for (const x of tiles.values()) x.syncSkipSrc = ''; // a new run re-evaluates every tile
     const all = snapshotOf(activeVideos());
     let snaps = all;
@@ -702,7 +711,7 @@ async function startTogether() {
     const ready = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.ready)));
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => ready[i] && stillValid(s));
-    if (!snaps.length) { skipped = total; all.forEach(markSkipped); return; }
+    if (!snaps.length) { skipped += total; all.forEach(markSkipped); return; }
     const target = syncTarget(snaps.map(s => s.v.currentTime), snaps.map(s => s.v.duration));
     // A Bible passage starts each tile at its own verse (the languages sign at different times); every other video uses the common timestamp.
     const targetOf = s => { const x = entryOf(s.v); return (x && Number.isFinite(x.startAt)) ? x.startAt : target; };
@@ -714,7 +723,7 @@ async function startTogether() {
     snaps = snaps.filter((s, i) => settled[i] && stillValid(s) && s.v.readyState >= 2 && Math.abs(s.v.currentTime - targetOf(s)) <= 0.5);
     const played = await Promise.all(snaps.map(s => s.v.play().then(() => true, () => false))); // a rejected play() is not a sync either
     const ok = new Set(snaps.filter((s, i) => played[i]));
-    skipped = total - ok.size;
+    skipped += total - ok.size;
     all.filter(s => !ok.has(s)).forEach(markSkipped);
     ok.forEach(s => { const x = entryOf(s.v); if (x) x.shouldPlay = true; });
   } finally {
@@ -1068,7 +1077,7 @@ async function fillPub(entry, key, listOnly) {
   await loadTileProgram(entry, item);
 }
 
-async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly) {
+async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly, current) {
   if (entry.coll === 'BIBLE') return fillBible(entry, keepProg, listOnly);
   if (entry.coll === 'PUBS') return fillPub(entry, keepProg, listOnly);
   const { code, sel } = entry;
@@ -1082,8 +1091,9 @@ async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly) {
     for (const it of pre0) { const o = document.createElement('option'); o.value = it.naturalKey; o.textContent = localTitle(it, null); sel.appendChild(o); }
     sel.value = entry.prog || '';
   }
-  let [items, tm] = await Promise.all([fetchCollection(code, entry.coll), uiTitles(entry.coll)]);
+  let [items, tm] = await Promise.all([fetchCollection(code, entry.coll, current), uiTitles(entry.coll)]);
   if (lang0 !== LANG) tm = await uiTitles(entry.coll); // the interface language changed while loading
+  if (current && !current()) return; // a superseded catalogue job must not repaint or assign an old source
   entry.cachedListTs = items.cachedTs || 0;
   if (items.failed && listOnly) return; // keep the old list when a refresh fails
   sel.innerHTML = '';
@@ -1164,13 +1174,14 @@ async function addTile(lang) {
   const video = document.createElement('video');
   video.muted = true; video.autoplay = false; video.playsInline = true; video.controls = true; video.preload = 'auto';
   video.setAttribute('aria-label', langLabel);
+  if (lang.bulk) video.preload = 'metadata';
   wrap.appendChild(video);
   const nomsg = document.createElement('div'); nomsg.className = 'nomsg'; nomsg.textContent = t('naText'); wrap.appendChild(nomsg);
   let loadTimer = null;
   const armWatchdog = () => {
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
-      if (video.src && !video.error && video.readyState < 2 && !tile.classList.contains('novideo')) {
+      if (video.src && !video.error && video.readyState < (entry.bulkManaged && video.preload === 'metadata' ? 1 : 2) && !tile.classList.contains('novideo')) {
         setStatus(entry, 'slowMsg', undefined, true);
       }
     }, 12000);
@@ -1178,6 +1189,7 @@ async function addTile(lang) {
   const loaded = () => { clearTimeout(loadTimer); status.style.display = 'none'; updateRetryUI(); sortTiles(); resumeAfterSwap(entry); };
   video.addEventListener('playing', loaded);
   video.addEventListener('loadedmetadata', () => { // Bible verse start; a quality swap keeps the position
+    if (entry.bulkManaged && video.preload === 'metadata') setStatus(entry, 'checkReady');
     if (entry.swapPos != null) { const p = entry.swapPos; entry.swapPos = null; if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(p, video.duration - 0.2)); }
     else if (entry.startAt > 0 && Number.isFinite(video.duration) && entry.startAt < video.duration) video.currentTime = entry.startAt;
   });
@@ -1199,22 +1211,29 @@ async function addTile(lang) {
   });
   const resetRetry = () => { retried = false; };
   status.style.cursor = 'pointer';
-  status.addEventListener('click', () => {
-    if (status.classList.contains('err')) retryEntry(entry); // same path as the Retry failed button
-  });
+  const activateStatus = () => {
+    if (entry.bulkJob) { entry.bulkJob.manual = true; requestBulkPump(); }
+    else if (status.classList.contains('err')) retryEntry(entry); // same path as the Retry failed button
+  };
+  status.addEventListener('click', activateStatus);
+  status.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateStatus(); } });
 
   selColl.setAttribute('aria-label', t('collLbl') + ' — ' + langLabel);
   sel.setAttribute('aria-label', t('progLbl') + ' — ' + langLabel);
   const entry = { code: lang.code, coll: lang.coll || 'StudioMonthlyPrograms', prog: lang.prog || '',
-                  video, audioBtn: tile.querySelector('.audio'), mainBtn: tile.querySelector('.main'), tile, sel, selColl, status, items: [], armWatchdog, resetRetry, nomsg, note, want: lang.want || '', statusKey: 'loading' };
+                  video, audioBtn: tile.querySelector('.audio'), mainBtn: tile.querySelector('.main'), tile, sel, selColl, status, items: [], armWatchdog, resetRetry, nomsg, note, want: lang.want || '', statusKey: 'loading', bulkManaged: !!lang.bulk };
   tiles.set(lang.code, entry);
   selColl.value = entry.coll;
-  updateCounter(); saveState(); refreshGlobalPicker();
+  if (!lang.bulk) { updateCounter(); saveState(); refreshGlobalPicker(); }
 
-  selColl.addEventListener('change', async () => { entry.coll = selColl.value; entry.prog = ''; await fillPrograms(entry, ''); });
+  selColl.addEventListener('change', async () => {
+    if (entry.bulkManaged) { deferBulkEntry(entry, selColl.value, '', true); return; }
+    entry.coll = selColl.value; entry.prog = ''; await fillPrograms(entry, '');
+  });
   sel.addEventListener('change', async () => {
     const it = entry.items.find(x => x.naturalKey === sel.value);
     if (it) SEL = { coll: entry.coll, key: normKey(it) };
+    if (entry.bulkManaged) { cancelBulkEntry(entry); entry.video.preload = 'auto'; }
     await loadTileProgram(entry, it);
   });
   entry.audioBtn.addEventListener('click', () => muteOthers(audible === entry ? null : entry));
@@ -1236,6 +1255,7 @@ async function addTile(lang) {
     video.addEventListener('leavepictureinpicture', () => pipBtn.classList.remove('on'));
   }
   tile.querySelector('.rm').addEventListener('click', () => {
+    if (entry.bulkManaged) dropBulkEntry(entry);
     cancelRetry(entry); video.pause(); video.removeAttribute('src'); video.load();
     if (audible === entry) audible = null;
     tiles.delete(lang.code); tile.remove(); updateRetryUI();
@@ -1260,6 +1280,7 @@ async function addTile(lang) {
     }
   }
   const wantKey = entry.prog || entry.want || inheritProg;
+  if (lang.bulk) { deferBulkEntry(entry, entry.coll, wantKey, false, true); return; }
   await fillPrograms(entry, wantKey, !!wantKey);
 }
 
@@ -1478,6 +1499,8 @@ document.getElementById('globApply').addEventListener('click', async () => {
     : isPubs ? pubKey(document.getElementById('gPub').value, +document.getElementById('gTrack').value || 1)
     : document.getElementById('globProg').value;
   if (nk) SEL = { coll, key: nk };
+  if (bulkJobs.size) cancelBulkPlayback();
+  cancelSync(); // changing the programme also invalidates a pending global Play/Sync
   const applyOne = async (x) => {
     x.selColl.value = coll;
     if (isBible) { x.coll = coll; x.prog = ''; x.want = ''; x.shouldPlay = false; await fillBible(x, nk); return; }
@@ -1491,7 +1514,8 @@ document.getElementById('globApply').addEventListener('click', async () => {
     }
   };
   // Resolve every tile in parallel, with a bounded pool so jw.org and the device are not flooded.
-  const queue = [...tiles.values()];
+  const queue = [];
+  for (const x of tiles.values()) { if (x.bulkManaged) deferBulkEntry(x, coll, nk); else queue.push(x); }
   const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
     while (queue.length) await applyOne(queue.shift());
   });
@@ -1594,6 +1618,98 @@ function remainingLanguages(catalog, selected) {
     seen.add(l.code); return true;
   });
 }
+// Bulk tiles appear in one render. Only the visible ones are checked automatically, four jobs at a time.
+const BULK_WORKERS = 4, BULK_PLAY_WAIT = 6500;
+const bulkByTile = new WeakMap(), bulkJobs = new Map();
+let bulkWorkers = 0, bulkPumpScheduled = false, bulkPaused = false, bulkPlayRequest = 0;
+const bulkObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(changes => {
+  for (const change of changes) {
+    const entry = bulkByTile.get(change.target);
+    if (entry) entry.bulkVisible = change.isIntersecting;
+  }
+  requestBulkPump();
+}) : null;
+function updateBulkButton() {
+  const stop = document.getElementById('stopAdd');
+  stop.hidden = !bulkJobs.size;
+  stop.textContent = t(bulkPaused ? 'resumeAdd' : 'stopAdd');
+}
+function cancelBulkEntry(entry) {
+  const job = entry.bulkJob;
+  entry.bibleReq = (entry.bibleReq || 0) + 1;
+  entry.pubReq = (entry.pubReq || 0) + 1;
+  if (!job) return;
+  entry.bulkJob = null;
+  bulkJobs.delete(entry);
+  job.done();
+  updateBulkButton();
+}
+function dropBulkEntry(entry) {
+  cancelBulkEntry(entry);
+  bulkObserver?.unobserve(entry.tile);
+  bulkByTile.delete(entry.tile);
+}
+function deferBulkEntry(entry, coll, key, manual = false, mounting = false) {
+  cancelBulkEntry(entry);
+  if (!mounting) { cancelRetry(entry); entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load(); }
+  entry.coll = coll; entry.selColl.value = coll; entry.prog = ''; entry.want = key;
+  entry.shouldPlay = false; entry.items = []; entry.partial = false; entry.sel.innerHTML = '';
+  entry.sel.classList.remove('partial'); entry.sel.title = '';
+  entry.tile.classList.remove('novideo', 'indet', 'verse-format-pending'); entry.nomsg.textContent = t('naText');
+  entry.note.textContent = '';
+  entry.video.preload = manual ? 'auto' : 'metadata';
+  const job = { entry, key, manual, requested:0, started:false, generation:mosaicGen };
+  job.promise = new Promise(done => { job.done = done; });
+  entry.bulkJob = job; bulkJobs.set(entry, job);
+  if (mounting) {
+    bulkByTile.set(entry.tile, entry);
+    if (bulkObserver) bulkObserver.observe(entry.tile);
+    else entry.bulkVisible = tiles.size <= BULK_WORKERS;
+    entry.statusKey = 'checkPending'; entry.status.textContent = t('checkPending'); entry.status.tabIndex = 0;
+  } else { setStatus(entry, 'checkPending'); }
+  updateBulkButton(); requestBulkPump();
+}
+function requestBulkPump() {
+  if (bulkPumpScheduled) return;
+  bulkPumpScheduled = true;
+  queueMicrotask(() => {
+    bulkPumpScheduled = false;
+    while (bulkWorkers < BULK_WORKERS) {
+      const waiting = [...bulkJobs.values()].filter(j => !j.started);
+      const job = waiting.find(j => j.manual || (j.requested && j.requested === bulkPlayRequest)) || (!bulkPaused && waiting.find(j => j.entry.bulkVisible));
+      if (!job) break;
+      const entry = job.entry;
+      const current = () => tiles.get(entry.code) === entry && entry.bulkJob === job && job.generation === mosaicGen;
+      if (!current()) { cancelBulkEntry(entry); continue; }
+      bulkWorkers++; job.started = true;
+      setStatus(entry, 'loading');
+      Promise.resolve().then(() => {
+        if (current()) return fillPrograms(entry, job.key, !!job.key, false, false, current);
+      }).catch(() => { if (current()) setStatus(entry, 'loadErr', 'network', true); }).finally(() => {
+        if (current()) { entry.bulkJob = null; bulkJobs.delete(entry); job.done(); updateBulkButton(); }
+        bulkWorkers--; requestBulkPump();
+      });
+    }
+  });
+}
+function cancelBulkPlayback() {
+  bulkPlayRequest++;
+  for (const j of bulkJobs.values()) if (!j.manual && !j.entry.video.src) j.entry.video.preload = 'metadata';
+}
+async function prepareBulkPlayback(cancelled) {
+  const request = ++bulkPlayRequest, pending = [...bulkJobs.values()];
+  for (const x of tiles.values()) if (x.bulkManaged) x.video.preload = 'auto';
+  if (!pending.length) return 0;
+  flashNotice(t('syncing'));
+  for (const j of pending) j.requested = request;
+  requestBulkPump();
+  let timeout;
+  await Promise.race([Promise.all(pending.map(j => j.promise)), new Promise(ok => { timeout = setTimeout(ok, BULK_PLAY_WAIT); })]);
+  clearTimeout(timeout);
+  if (request === bulkPlayRequest) cancelBulkPlayback();
+  if (cancelled()) return 0;
+  return pending.filter(j => j.entry.bulkJob === j).length;
+}
 async function addCatalogLanguages() {
   if (addingAll) return;
   const progress = document.getElementById('addProgress');
@@ -1601,29 +1717,24 @@ async function addCatalogLanguages() {
   const pending = remainingLanguages(ALL_SIGN_LANGS, tiles.keys());
   if (!pending.length) { progress.textContent = t('allAdded'); return; }
   if (!confirm(t('confirmAll')(pending.length))) return;
-  addingAll = true; stopAddingAll = false;
+  addingAll = true; stopAddingAll = false; bulkPaused = false;
   const button = document.getElementById('addAll');
-  const stop = document.getElementById('stopAdd');
-  let addedCount = 0;
-  button.disabled = true; stop.hidden = false;
+  const initial = tiles.size, gen = mosaicGen;
   const reference = [...tiles.values()].find(x => x.prog && x.items.length);
-  const publication = reference ? {coll:reference.coll, prog:reference.prog} : {};
-  const gen = mosaicGen;
+  const publication = SEL.key ? {coll:SEL.coll, prog:SEL.key} : reference ? {coll:reference.coll, prog:reference.prog} : {};
+  button.disabled = true;
   try {
-    for (let i = 0; i < pending.length; i++) {
+    const mounted = [];
+    for (const lang of pending) {
       if (stopAddingAll || gen !== mosaicGen) break;
-      progress.textContent = t('adding')(i + 1, pending.length);
-      // Snapshot the selected publication once; do not silently fall back for unavailable translations.
-      const before = tiles.size;
-      await addTile({...pending[i], ...publication, strictPublication: !!publication.prog});
-      if (tiles.size > before) addedCount++;
-      renderAddList();
-      await new Promise(resolve => setTimeout(resolve, 400));
-      if (gen !== mosaicGen) break;
+      mounted.push(addTile({...lang, ...publication, bulk:true}));
     }
+    if (gen === mosaicGen) { updateCounter(); saveState(); refreshGlobalPicker(); renderAddList(); }
+    await Promise.all(mounted);
   } finally {
-    addingAll = false; button.disabled = false; stop.hidden = true;
-    progress.textContent = t('addedSummary')(addedCount, stopAddingAll); renderAddList();
+    addingAll = false; button.disabled = false;
+    if (gen === mosaicGen) progress.textContent = t('addedSummary')(tiles.size - initial, stopAddingAll);
+    updateBulkButton();
   }
 }
 document.getElementById('addAll').addEventListener('click', addCatalogLanguages);
@@ -1640,10 +1751,10 @@ document.getElementById('shareBtn').addEventListener('click', () => {
   else fallback();
 });
 document.getElementById('retryFailed').addEventListener('click', retryFailed);
-document.getElementById('stopAdd').addEventListener('click', () => { stopAddingAll = true; });
+document.getElementById('stopAdd').addEventListener('click', () => { bulkPaused = !bulkPaused; updateBulkButton(); requestBulkPump(); });
 function removeAllTiles() {
   mosaicGen++; stopAddingAll = true; // stop an Add-all loop that is still running
-  for (const x of [...tiles.values()]) { cancelRetry(x); x.video.pause(); x.video.removeAttribute('src'); x.video.load(); x.tile.remove(); }
+  for (const x of [...tiles.values()]) { if (x.bulkManaged) dropBulkEntry(x); cancelRetry(x); x.video.pause(); x.video.removeAttribute('src'); x.video.load(); x.tile.remove(); }
   tiles.clear(); audible = null; mainCode = ''; grid.classList.remove('featured'); cancelSync(); updateRetryUI();
   updateCounter(); saveState(); refreshGlobalPicker(true); renderAddList();
 }
@@ -1684,7 +1795,7 @@ function applyI18n() {
   document.getElementById('langEN').title = t('langEnTip');
   document.getElementById('langES').setAttribute('aria-pressed', String(LANG === 'es'));
   document.getElementById('langEN').setAttribute('aria-pressed', String(LANG === 'en'));
-  document.getElementById('stopAdd').textContent = t('stopAdd');
+  updateBulkButton();
   document.getElementById('rmAll').textContent = t('rmAll');
   updateRetryUI();
   document.getElementById('shareBtn').textContent = t('shareBtn');
@@ -1742,11 +1853,11 @@ document.getElementById('langES').addEventListener('click', () => setLang('es'))
 document.getElementById('langEN').addEventListener('click', () => setLang('en'));
 
 document.getElementById('playAll').addEventListener('click', startTogether);
-document.getElementById('pauseAll').addEventListener('click', () => { cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } });
+document.getElementById('pauseAll').addEventListener('click', () => { cancelSync(); userPaused = true; if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } });
 document.getElementById('syncAll').addEventListener('click', startTogether);
 function anyPlaying() { return activeVideos().some(v => !v.paused && !v.ended); }
 function togglePlayAll() { // one key for both: pause everything when anything plays, otherwise start together
-  if (anyPlaying()) { cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } }
+  if (anyPlaying()) { if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } }
   else startTogether();
 }
 document.addEventListener('keydown', (e) => { // mosaic shortcuts; form fields and focused buttons keep their own keys
@@ -1798,10 +1909,18 @@ setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // ve
   if (!SEL.key) { const ref = restored.find(l => l.prog); if (ref) SEL = sanitizeSel({ coll: ref.coll, key: normKey({ naturalKey: ref.prog }) }); }
   if (SEL.key) restored = restored.map(l => (!l.prog && !l.want && l.coll === SEL.coll) ? { ...l, want: SEL.key } : l);
   const gen0 = mosaicGen;
-  for (const l of restored) {
-    if (gen0 !== mosaicGen) break; // Remove all pressed while the saved tiles were still being restored
-    await addTile({ ...l, label: l.label || labelFor(l.code) });
-    await new Promise(r => setTimeout(r, 400)); // stagger: do not flood the network with N videos at once
+  if (restored.length > DEFAULT_CODES.length) {
+    // A long saved or shared grid should not reintroduce the serial startup that bulk add removes.
+    const mounted = restored.map(l => addTile({ ...l, label: l.label || labelFor(l.code), bulk:true }));
+    await Promise.all(mounted);
+    if (gen0 !== mosaicGen) return;
+    updateCounter(); saveState(); refreshGlobalPicker(); renderAddList();
+  } else {
+    for (const l of restored) {
+      if (gen0 !== mosaicGen) break; // Remove all pressed while the saved tiles were still being restored
+      await addTile({ ...l, label: l.label || labelFor(l.code) });
+      await new Promise(r => setTimeout(r, 400));
+    }
   }
   if (!shared && state.main && validLanguageCode(state.main)) setMainTile(state.main);
 })();

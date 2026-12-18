@@ -621,7 +621,7 @@ test('Bible wiring: collection, global selects, apply, share link, per-tile seek
   assert.match(script,/\['BIBLE', t\('bibleColl'\)\]/);
   assert.match(script,/if \(entry\.coll === 'BIBLE'\) return fillBible\(entry, keepProg, listOnly\)/);
   assert.match(script,/if \(isBible\) \{ x\.coll = coll; x\.prog = ''; x\.want = ''; x\.shouldPlay = false; await fillBible\(x, nk\); return; \}/);
-  assert.match(script,/loadedmetadata', \(\) => \{[^\n]*\n\s*if \(entry\.swapPos != null\)/);
+  assert.match(script,/loadedmetadata', \(\) => \{[^\n]*\n[^\n]*checkReady[^\n]*\n\s*if \(entry\.swapPos != null\)/);
   assert.match(script,/else if \(entry\.startAt > 0 && Number\.isFinite\(video\.duration\)/);
   assert.match(script,/const targetOf = s =>/);
   const c=vm.createContext({URLSearchParams,Number,Math,String,Array});
