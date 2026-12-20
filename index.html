@@ -669,9 +669,9 @@ function waitReady(v, ms) { // resolves true when the first frame is available, 
     v.addEventListener('loadeddata', on);
   });
 }
-function seekTo(v, time, ms = 5000) { // true only when the browser confirmed the seek; false on timeout
+function seekTo(v, time, ms = 5000, tolerance = 0.05) { // true only when the browser confirmed the seek; false on timeout
   return new Promise(res => {
-    if (Math.abs(v.currentTime - time) < 0.05) return res(true);
+    if (Math.abs(v.currentTime - time) < tolerance) return res(true);
     const done = ok => { clearTimeout(tm); v.removeEventListener('seeked', on); res(ok); };
     const on = () => done(true);
     const tm = setTimeout(() => done(false), ms);
@@ -688,16 +688,39 @@ function skipTarget(times, durations, delta) {
   const base = syncTarget(times, durations);
   return Math.max(0, ds.length ? Math.min(base + delta, Math.min(...ds) - 1) : base + delta);
 }
+function verseSeekWindow(entry, duration) {
+  if (!entry || !entry.loop || !Number.isFinite(duration) || !Number.isFinite(entry.startAt) || !Number.isFinite(entry.endAt)) return null;
+  const { startAt: start, endAt: end } = entry;
+  if (start < 0 || end <= start || end > duration) return null;
+  return { start, end, limit: end - Math.min(0.10, (end - start) / 2) }; // never reach the next verse's first frame
+}
+function verseSeekTarget(w, value) {
+  return Math.min(w.limit, Math.max(w.start, value));
+}
 let jumpDragging = false;
 async function jumpAllTo(frac) {
   const vs = activeVideos().filter(v => Number.isFinite(v.duration));
-  await Promise.all(vs.map(v => seekTo(v, positionFor(frac, v.duration))));
+  await Promise.all(vs.map(v => {
+    const entry = entryOf(v);
+    if (!entry?.loop) return seekTo(v, positionFor(frac, v.duration));
+    const w = verseSeekWindow(entry, v.duration);
+    if (w) return seekTo(v, verseSeekTarget(w, w.start + Math.min(Math.max(0, frac), 1) * (w.end - w.start)), 5000, 0.001);
+  }));
 }
-async function skipAll(delta) { // moves every tile to one common timestamp, so it also realigns them
+async function skipAll(delta) {
   const vs = activeVideos().filter(v => Number.isFinite(v.duration));
-  if (!vs.length) return;
-  const target = skipTarget(vs.map(v => v.currentTime), vs.map(v => v.duration), delta);
-  await Promise.all(vs.map(v => seekTo(v, target)));
+  const whole = [], tasks = [];
+  for (const v of vs) {
+    const entry = entryOf(v);
+    if (!entry?.loop) { whole.push(v); continue; }
+    const w = verseSeekWindow(entry, v.duration);
+    if (w) tasks.push(seekTo(v, verseSeekTarget(w, verseSeekTarget(w, v.currentTime) + delta), 5000, 0.001));
+  }
+  if (whole.length) {
+    const target = skipTarget(whole.map(v => v.currentTime), whole.map(v => v.duration), delta);
+    for (const v of whole) tasks.push(seekTo(v, target));
+  }
+  await Promise.all(tasks);
 }
 function flashNotice(text, ms) {
   const n = document.getElementById('notice');
@@ -1908,7 +1931,9 @@ document.addEventListener('keydown', (e) => { // mosaic shortcuts; form fields a
 setInterval(() => { // keep the slider on the first playing tile
   const v = activeVideos().find(x => Number.isFinite(x.duration) && x.duration > 0);
   if (!v || jumpDragging) return;
-  const f = v.currentTime / v.duration;
+  const entry = entryOf(v), w = verseSeekWindow(entry, v.duration);
+  if (entry?.loop && !w) return;
+  const f = w ? Math.min(1, Math.max(0, (v.currentTime - w.start) / (w.end - w.start))) : v.currentTime / v.duration;
   document.getElementById('jumpSlider').value = Math.round(f * 1000);
   document.getElementById('jumpPct').textContent = Math.round(f * 100) + '%';
 }, 1000);
