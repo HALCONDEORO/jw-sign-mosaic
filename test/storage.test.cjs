@@ -98,3 +98,21 @@ test('an intentionally empty mosaic stays empty on the next load',()=>{
   const store=new Map(); const ctx=context({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)});
   vm.runInContext('tiles.clear();saveState();',ctx);assert.equal(ctx.loadState().langs.length,0);
 });
+
+function presetContext(storage){
+  const c=context(storage);c.collectionsFor=()=>[['BIBLE','Bible'],['PUBS','Publications']];
+  const oneLine=script.match(/const PRESETS_KEY[^\n]*/)[0];
+  const names=['validatePresetState','readNamedMosaics','sanitizeSel','validLanguageCode'];
+  vm.runInContext([oneLine,...['presetNameText','presetNameKey','saveNamedMosaics'].map(n=>script.match(new RegExp('function '+n+'[^\\n]*'))[0]),...names.map(grab)].join('\n'),c);return c;
+}
+test('named mosaics persist independently, validate IDs and never overwrite the default key',()=>{
+  const store=new Map(),c=presetContext({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)});
+  c.saveState();const before=store.get('jwSignMosaic.v2');
+  const state={langs:[{code:'ASL',coll:'BIBLE',prog:'bible_19_23_2'},{code:'../x',coll:'BIBLE'},{code:'ASL',coll:'PUBS'}],sel:{coll:'BIBLE',key:'bible_19_23_2'},main:'ASL'};
+  assert.equal(c.saveNamedMosaics([{name:'  Psalms  ',state},{name:'psalms',state},{name:'John',state:{...state,sel:{coll:'BIBLE',key:'bible_43_3_16'}}}]),true);
+  const rows=JSON.parse(JSON.stringify(c.readNamedMosaics()));assert.deepEqual(rows.map(r=>r.name),['Psalms','John']);assert.deepEqual(rows[0].state.langs.map(x=>x.code),['ASL']);assert.equal(rows[1].state.sel.key,'bible_43_3_16');assert.equal(rows[0].state.main,'ASL');assert.equal(store.get('jwSignMosaic.v2'),before);
+});
+test('invalid or blocked named mosaic storage leaves an empty local list without throwing',()=>{
+  const c=presetContext({getItem:()=>'{bad',setItem(){throw Error('blocked')}});
+  assert.equal(c.readNamedMosaics().length,0);assert.equal(c.saveNamedMosaics([]),false);
+});

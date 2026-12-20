@@ -94,6 +94,18 @@
   #compactFeedback { display:flex; flex-wrap:wrap; gap:7px 12px; align-items:center; }
   #compactFeedback > :not(:empty):not([hidden]) { margin-top:8px; }
   #compactFeedback > span:empty { display:none; }
+  #presetPanel { padding:12px 18px; border-bottom:1px solid var(--border); }
+  #presetPanel[hidden] { display:none; }
+  #presetTitle { font-size:15px; margin:0; }
+  #presetHint, #presetStatus { color:var(--muted); font-size:13px; margin:3px 0 8px; }
+  #presetStatus:empty { display:none; }
+  #presetForm { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  #presetNameLabel { flex-basis:100%; font-size:13px; }
+  #presetName { font-size:16px; min-width:0; flex:1 1 156px; max-width:265px; }
+  #presetList { list-style:none; margin:8px 0 0; padding:0; max-height:240px; overflow:auto; }
+  #presetList li { display:flex; align-items:stretch; gap:6px; margin-top:5px; }
+  #presetList .preset-open { flex:1; text-align:left; min-width:0; overflow-wrap:anywhere; }
+  #presetList .preset-delete { flex:none; }
   #compactFeedback .quiet { padding:3px 0; border:none; background:none; color:var(--accent); text-decoration:underline; }
   #globalChange[hidden], #advancedControls[hidden], .tile-choice[hidden] { display:none; }
   #compactBar .addwrap { position:static; }
@@ -172,9 +184,21 @@
   <button id="retryFailed" hidden></button>
   <button id="rmAll"></button>
   <button id="shareBtn"></button>
+  <button id="presetToggle" aria-expanded="false" aria-controls="presetPanel" disabled></button>
   <span id="addProgress" role="status"></span>
   <span id="catalogNote" class="counter" role="status"></span>
 </div>
+<section id="presetPanel" aria-labelledby="presetTitle" hidden>
+  <h2 id="presetTitle"></h2>
+  <p id="presetHint"></p>
+  <form id="presetForm">
+    <label id="presetNameLabel" for="presetName"></label>
+    <input id="presetName" type="text" autocomplete="off" maxlength="48" required>
+    <button id="presetSave" type="submit"></button>
+  </form>
+  <p id="presetStatus" role="status"></p>
+  <ul id="presetList" aria-labelledby="presetTitle"></ul>
+</section>
 <div class="globrow" id="jumpRow">
   <span id="tJump"></span>
   <input id="jumpSlider" type="range" min="0" max="1000" value="0" style="flex:1;min-width:140px;padding:0" aria-label="Position">
@@ -219,6 +243,7 @@ let stopAddingAll = false;
 let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load that started earlier must not add or revive tiles
 const I18N = {
   es: {
+    presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
     citationLabel: 'Escribe una cita bíblica', citationExample: 'Ej.: Jn 3:16 o Salmos 23', citationInvalid: 'No reconocí esa cita. Usa el formato Jn 3:16 o Salmos 23.', citationMissing: 'Ese versículo no existe en el capítulo indicado.', citationFound: name => 'Cita detectada: ' + name,
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
@@ -270,6 +295,7 @@ const I18N = {
     footer: 'Vídeos servidos directamente desde los servidores de jw.org (API pública y CDN). Herramienta personal, sin afiliación ni respaldo oficial. La reproducción simultánea depende de la disponibilidad del vídeo y de tu dispositivo.'
   },
   en: {
+    presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
     citationLabel: 'Type a Bible reference', citationExample: 'E.g. Jn 3:16 or Psalm 23', citationInvalid: 'Reference not recognized. Use a format like Jn 3:16 or Psalm 23.', citationMissing: 'That verse does not exist in the chapter you entered.', citationFound: name => 'Reference found: ' + name,
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
@@ -416,6 +442,36 @@ function snapshotLanguages() {
   for (const [code, descriptor] of pendingRestore) if (!tiles.has(code)) langs.push(descriptor);
   return langs;
 }
+const PRESETS_KEY = 'jwSignMosaic.named.v1', PRESET_LIMIT = 24;
+function presetNameText(value) { return typeof value === 'string' ? value.replace(/[\p{Cc}]/gu,' ').trim().replace(/\s+/g,' ').slice(0,48) : ''; }
+function presetNameKey(name) { return name.normalize('NFKC').toLowerCase(); }
+function validatePresetState(input) {
+  const known = new Set(collectionsFor().map(([key]) => key)), seen = new Set(), langs = [];
+  if (!Array.isArray(input?.langs)) return null;
+  for (const l of input.langs.slice(0,300)) {
+    if (!validLanguageCode(l?.code) || seen.has(l.code)) continue;
+    seen.add(l.code);
+    const coll = known.has(l.coll) ? l.coll : '';
+    const prog = sanitizeSel({coll,key:l.prog}).key, want = sanitizeSel({coll,key:l.want}).key;
+    langs.push(coll ? {code:l.code,coll,prog,want} : {code:l.code});
+  }
+  if (!langs.length) return null;
+  const sel = sanitizeSel(input.sel);
+  return { langs, sel: known.has(sel.coll) ? sel : {coll:'',key:''}, main: seen.has(input.main) ? input.main : '' };
+}
+function readNamedMosaics() {
+  try {
+    const raw = JSON.parse(readStored(PRESETS_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    const result = [], names = new Set();
+    for (const entry of raw.slice(0,PRESET_LIMIT)) {
+      const name = presetNameText(entry?.name), state = validatePresetState(entry?.state), key = presetNameKey(name);
+      if (name && state && !names.has(key)) { result.push({name,state}); names.add(key); }
+    }
+    return result;
+  } catch (_) { return []; }
+}
+function saveNamedMosaics(entries) { return writeStored(PRESETS_KEY, JSON.stringify(entries)); }
 function saveState(explicit = false) {
   if (sharedView && !explicit) return false;
   const langs = snapshotLanguages();
@@ -2145,6 +2201,56 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.addwrap')) setAddPanel(false);
 });
 
+const presetToggle = document.getElementById('presetToggle'), presetPanel = document.getElementById('presetPanel');
+const presetNameField = document.getElementById('presetName'), presetStatus = document.getElementById('presetStatus');
+const presetList = document.getElementById('presetList');
+function renderNamedMosaics() {
+  presetList.replaceChildren();
+  const entries = readNamedMosaics();
+  if (!entries.length) {
+    const empty = document.createElement('li'); empty.textContent = t('presetEmpty'); presetList.appendChild(empty); return;
+  }
+  for (const {name} of entries) {
+    const item = document.createElement('li'), open = document.createElement('button'), remove = document.createElement('button');
+    open.className = 'preset-open'; open.textContent = name; open.type = 'button';
+    open.addEventListener('click', async () => {
+      const fresh = readNamedMosaics().find(entry => presetNameKey(entry.name) === presetNameKey(name));
+      if (!fresh) { renderNamedMosaics(); presetStatus.textContent = t('presetGone'); presetNameField.focus(); return; }
+      setPanel(presetToggle, presetPanel, false); setPanel(moreToggle, advancedControls, false); moreToggle.focus();
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      const restoring = restoreMosaic(fresh.state, true, true);
+      const gen = mosaicGen;
+      await restoring; if (gen === mosaicGen) flashNotice(t('presetOpened')(name), 5000);
+    });
+    remove.className = 'preset-delete'; remove.textContent = t('presetRemove'); remove.setAttribute('aria-label',t('presetRemoveName')(name)); remove.type = 'button';
+    remove.addEventListener('click', () => {
+      if (!confirm(t('presetConfirmRemove')(name))) return;
+      const fresh = readNamedMosaics().filter(entry => presetNameKey(entry.name) !== presetNameKey(name));
+      if (!saveNamedMosaics(fresh)) { presetStatus.textContent = t('presetFailed'); return; }
+      renderNamedMosaics(); presetStatus.textContent = t('presetRemoved')(name); presetNameField.focus();
+    });
+    item.append(open,remove); presetList.appendChild(item);
+  }
+}
+presetToggle.addEventListener('click', () => {
+  if (presetToggle.disabled) return;
+  const open = presetPanel.hidden;
+  setPanel(presetToggle, presetPanel, open);
+  if (open) { renderNamedMosaics(); presetStatus.textContent = ''; presetNameField.focus(); }
+});
+document.getElementById('presetForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = presetNameText(presetNameField.value);
+  if (!name) { presetStatus.textContent = t('presetNeedName'); return; }
+  const state = validatePresetState({langs:snapshotLanguages(),sel:SEL,main:mainCode});
+  if (!state) { presetStatus.textContent = t('presetNeedTiles'); return; }
+  const entries = readNamedMosaics();
+  if (entries.some(entry => presetNameKey(entry.name) === presetNameKey(name))) { presetStatus.textContent = t('presetDuplicate'); return; }
+  if (entries.length >= PRESET_LIMIT) { presetStatus.textContent = t('presetFull'); return; }
+  if (!saveNamedMosaics([...entries,{name,state}])) { presetStatus.textContent = t('presetFailed'); return; }
+  presetNameField.value = ''; renderNamedMosaics(); presetStatus.textContent = t('presetSaved')(name);
+});
+
 function applyI18n() {
   document.documentElement.lang = t('htmlLang');
   document.title = t('title');
@@ -2182,6 +2288,9 @@ function applyI18n() {
   updateRetryUI();
   document.getElementById('shareBtn').textContent = t('shareBtn');
   document.getElementById('saveShared').textContent = t('saveShared');
+  presetToggle.textContent = t('presetTitle');
+  for (const id of ['presetTitle','presetHint','presetNameLabel','presetSave']) document.getElementById(id).textContent = t(id);
+  if (!presetPanel.hidden) renderNamedMosaics();
   document.getElementById('capacityNote').textContent = t('capacity');
   document.getElementById('tVol').textContent = t('volLbl');
   document.getElementById('tJump').textContent = t('jumpLbl');
@@ -2288,6 +2397,7 @@ moreToggle.addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || !document.getElementById('addPanel').hidden) return;
   if (globalChange.contains(document.activeElement) && !globSearch.value) { setPanel(changeToggle, globalChange, false); changeToggle.focus(); }
+  else if (presetPanel.contains(document.activeElement)) { setPanel(presetToggle, presetPanel, false); presetToggle.focus(); }
   else if (advancedControls.contains(document.activeElement)) { setPanel(moreToggle, advancedControls, false); moreToggle.focus(); }
 });
 const playToggle = document.getElementById('playToggle');
@@ -2340,7 +2450,7 @@ window.addEventListener('hashchange', () => {
   if (location.hash && !shared) { flashNotice(t('invalidShare'), 5000); return; }
   restoreMosaic(shared, true);
 });
-async function restoreMosaic(shared, replace = false) {
+async function restoreMosaic(shared, replace = false, named = false) {
   if (replace) clearTiles();
   setSharedView(!!shared);
   const state = shared || loadState();
@@ -2380,14 +2490,16 @@ async function restoreMosaic(shared, replace = false) {
     await fillGlobalVerses(verse);
   }
   if (gen0 !== mosaicGen) return;
-  if (!shared && state.main && validLanguageCode(state.main)) setMainTile(state.main);
+  if ((!shared || named) && state.main && validLanguageCode(state.main)) setMainTile(state.main);
   if (!restored.length) { updateCounter(); refreshGlobalPicker(true); renderAddList(); }
 }
 (async function init() {
   applyI18n();
   await loadCatalog();
   catalogReady = true;
-  await restoreMosaic(readSharedMosaic());
+  const initialRestore = restoreMosaic(readSharedMosaic());
+  presetToggle.disabled = false; // a named opening must never be overwritten by cold-start restore
+  await initialRestore;
 })();
 </script>
 </body>

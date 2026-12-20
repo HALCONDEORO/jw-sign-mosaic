@@ -1215,7 +1215,7 @@ test('featured tile: star button in the template, layout class, persistence, rem
   assert.doesNotMatch(sm,/video\.(load|pause|play)|currentTime/,'featuring is layout only: playback and position are untouched');
   assert.match(grab(/function saveState\([\s\S]*?\n}/),/main: mainCode/);
   assert.match(script,/if \(mainCode === lang\.code\) setMainTile\(''\)/,'removing the featured tile clears the layout');
-  assert.match(script,/if \(!shared && state\.main && validLanguageCode\(state\.main\)\) setMainTile\(state\.main\)/,'restored after the tiles');
+  assert.match(script,/if \(\(!shared \|\| named\) && state\.main && validLanguageCode\(state\.main\)\) setMainTile\(state\.main\)/,'restored after the tiles');
 });
 test('setMainTile moves the featured tile to the top; the rest stay reachable and unfeaturing restores the order',()=>{
   const mk=code=>{const cls=new Set();return {code,status:{style:{display:'none'},classList:{contains:()=>false}},statusKey:'',tile:{classList:{toggle:(c,f)=>{f?cls.add(c):cls.delete(c)},contains:c=>cls.has(c)}},mainBtn:{classList:{toggle(){}},setAttribute(){},title:''}};};
@@ -1522,4 +1522,10 @@ test('typing a Bible citation only updates the draft; applying requires the expl
   assert.match(script,/gCitation\.addEventListener\('input', \(\) => \{[^\n]*renderPublicationSearch\(\)/);
   assert.match(script,/apply\.disabled = draft\.pending \? !draft\.passage/);
   assert.match(script,/const coll = draft\.passage \? 'BIBLE'/);
+});
+
+test('named opening remains disabled until startup has begun restoring the default',()=>{
+  assert.match(html,/id="presetToggle"[^>]* disabled/);
+  assert.match(script,/presetToggle\.addEventListener\('click', \(\) => \{\n  if \(presetToggle\.disabled\) return/);
+  assert.match(script,/const initialRestore = restoreMosaic\(readSharedMosaic\(\)\);\n  presetToggle\.disabled = false/);
 });

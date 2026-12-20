@@ -16,7 +16,7 @@ The interface is available in English and Spanish (the ES / EN buttons in the to
 
 Each tile shows the full language name and code and the passage or publication that it requested. **Change this language** opens the settings for that tile only. Its **More** menu contains audio, picture in picture (when supported), fullscreen, removal and the star to feature the tile without changing playback.
 
-Open **Languages** to add a tile. The top-level **More** contains quality, volume, shared links, global seeking, synchronisation and bulk or removal controls.
+Open **Languages** to add a tile. Under **More → Saved mosaics**, save named copies of any selection, reopen them or remove them. Named copies are local to this browser; opening one does not replace the default mosaic. The top-level **More** contains quality, volume, shared links, global seeking, synchronisation and bulk or removal controls.
 
 ## Choosing what to watch
 
