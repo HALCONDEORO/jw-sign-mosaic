@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show how many videos are ready, loading, unavailable or failed before playing.
+
 - Save and open multiple named mosaics in the current browser without replacing the default mosaic just by opening one.
 
 - Type or paste a Bible reference under Change, preview what it means, and apply it to all languages only when ready.

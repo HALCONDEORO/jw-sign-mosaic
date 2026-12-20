@@ -40,6 +40,8 @@ To put every tile on a passage, open **Change**. Type a reference such as `Jn 3:
 
 ## Playing in sync
 
+The line below **Play** shows how many videos are ready, loading, unavailable, or failed. A language that is still waiting for a catalogue check, or whose verse playback format has not been verified, is counted as unchecked rather than missing. Use **Retry failed** for errors; a missing video is not a failure.
+
 - **▶ Play all** and **⟳ Sync** pause every tile, wait until each one can show a frame, seek them to a common timestamp and then start them together. Tiles still loading are skipped and reported ("N not loaded yet; press Sync when they are ready"). With a Bible verse selected, each tile starts at its own language's verse marker instead of a common timestamp, so start positions differ by language.
 - **⏸ Pause all** pauses everything.
 - **Jump all to the same position**: the long slider moves every video to the same relative position (same percentage through each video), and **−10 s** / **+10 s** nudge all of them together. Outside Bible mode there are no chapter or song markers to jump to, so jumping is position based.

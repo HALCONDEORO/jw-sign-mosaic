@@ -112,6 +112,8 @@
   #compactBar #addPanel { top:calc(100% + 2px); }
   .tile-head { flex-wrap:wrap; align-items:flex-start; gap:6px; }
   .tile-head .lang { flex:1 0 100%; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; font-size:15px; }
+  #playbackReadiness { color:var(--muted); font-size:13px; line-height:1.35; margin:7px 0 0; }
+  #playbackReadiness:empty { display:none; }
   .tile-current { color:var(--muted); flex:1 1 100%; font-size:13px; overflow-wrap:anywhere; }
   .tile-current:empty { display:none; }
   .tile-options { margin:0; }
@@ -159,6 +161,7 @@
   </div>
     <button id="moreToggle" aria-expanded="false" aria-controls="advancedControls"></button>
   </div>
+  <p id="playbackReadiness" role="status" aria-atomic="true"></p>
   <div id="compactFeedback">
     <button id="saveShared" class="quiet" hidden></button>
     <span class="counter" id="notice" role="status"></span>
@@ -245,6 +248,7 @@ const I18N = {
   es: {
     presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
     citationLabel: 'Escribe una cita bíblica', citationExample: 'Ej.: Jn 3:16 o Salmos 23', citationInvalid: 'No reconocí esa cita. Usa el formato Jn 3:16 o Salmos 23.', citationMissing: 'Ese versículo no existe en el capítulo indicado.', citationFound: name => 'Cita detectada: ' + name,
+    readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
     title: 'Mosaico de Lenguas de Signos', htmlLang: 'es',
@@ -297,6 +301,7 @@ const I18N = {
   en: {
     presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
     citationLabel: 'Type a Bible reference', citationExample: 'E.g. Jn 3:16 or Psalm 23', citationInvalid: 'Reference not recognized. Use a format like Jn 3:16 or Psalm 23.', citationMissing: 'That verse does not exist in the chapter you entered.', citationFound: name => 'Reference found: ' + name,
+    readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
     title: 'Sign Language Mosaic', htmlLang: 'en',
@@ -2419,6 +2424,30 @@ function compactPassage(coll, key) {
   }
   return '';
 }
+function playbackReadiness(entries, pending = 0) {
+  const counts = { ready:0, loading:pending, unavailable:0, failed:0, unchecked:0 };
+  for (const x of entries) {
+    const v = x.video, cls = x.tile.classList;
+    if (x.statusKey === 'retrying') { counts.loading++; continue; }
+    if (v.error || cls.contains('indet') || (statusFailed(x) && x.statusKey !== 'slowMsg')) { counts.failed++; continue; }
+    if ((x.bulkJob && !x.bulkJob.started) || cls.contains('verse-format-pending')) { counts.unchecked++; continue; }
+    if (cls.contains('novideo')) { counts.unavailable++; continue; }
+    if (v.src && !v.seeking && v.readyState >= 2) counts.ready++;
+    else counts.loading++;
+  }
+  return counts;
+}
+function refreshPlaybackReadiness() {
+  const captions = t('readiness');
+  const counts = playbackReadiness(tiles.values(), pendingRestore.size);
+  setText(document.getElementById('playbackReadiness'), Object.keys(counts).filter(key => counts[key]).map(key => captions[key](counts[key])).join(' · '));
+}
+let readinessQueued = false;
+function queuePlaybackReadiness() {
+  if (readinessQueued) return;
+  readinessQueued = true;
+  requestAnimationFrame(() => { readinessQueued = false; refreshPlaybackReadiness(); });
+}
 function renderCompactControls() {
   const playing = syncing || anyPlaying();
   const hasPlayback = activeVideos().length > 0 || bulkJobs.size > 0;
@@ -2426,6 +2455,7 @@ function renderCompactControls() {
   document.getElementById('syncAll').disabled = !hasPlayback;
   playToggle.setAttribute('aria-pressed', String(playing));
   setText(playToggle, t(playing ? 'compactPause' : 'compactPlay'));
+  refreshPlaybackReadiness();
   setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || t('currentNone'));
   for (const x of tiles.values()) {
     const current = x.tile.querySelector('.tile-current'), change = x.tile.querySelector('.tile-change');
@@ -2441,6 +2471,7 @@ compactUpdates.observe(grid, { childList:true, characterData:true, subtree:true 
 compactUpdates.observe(document.getElementById('globProg'), { childList:true, characterData:true, subtree:true });
 compactUpdates.observe(document.getElementById('notice'), { childList:true, characterData:true, subtree:true });
 for (const event of ['play','pause','ended','loadeddata','change']) grid.addEventListener(event, renderCompactControls, true);
+for (const event of ['loadstart','emptied','canplay','seeking','seeked','waiting','error']) grid.addEventListener(event, queuePlaybackReadiness, true);
 
 let catalogReady = false;
 function readSharedMosaic() { return parseShareHash(location.hash, collectionsFor().map(c => c[0])); }

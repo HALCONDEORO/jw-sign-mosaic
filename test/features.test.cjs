@@ -1529,3 +1529,26 @@ test('named opening remains disabled until startup has begun restoring the defau
   assert.match(script,/presetToggle\.addEventListener\('click', \(\) => \{\n  if \(presetToggle\.disabled\) return/);
   assert.match(script,/const initialRestore = restoreMosaic\(readSharedMosaic\(\)\);\n  presetToggle\.disabled = false/);
 });
+
+test('playback readiness counts each selected language once and distinguishes empty from failed',()=>{
+  const c=vm.createContext({statusFailed:x=>x.err});
+  vm.runInContext(grab(/function playbackReadiness\([\s\S]*?\n}/),c);
+  const sample=({classes=[],video={},...extra}={})=>({tile:{classList:new Set(classes)},video:{...video},...extra});
+  // The production classifier uses DOMTokenList.contains.
+  const fixture=(data)=>{const x=sample(data);x.tile.classList.contains=name=>x.tile.classList.has(name);return x;};
+  const counts=c.playbackReadiness([
+    fixture({video:{src:'a.mp4',readyState:2}}),
+    fixture({video:{src:'b.mp4',readyState:1},statusKey:'checkReady'}),
+    fixture({video:{src:'c.mp4',readyState:3,seeking:true}}),
+    fixture({classes:['novideo']}),
+    fixture({classes:['novideo','indet'],err:true}),
+    fixture({video:{error:true}}),
+    fixture({video:{error:true},statusKey:'retrying'}),
+    fixture({video:{src:'s.mp4',readyState:1},err:true,statusKey:'slowMsg'}),
+    fixture({classes:['novideo','verse-format-pending']}),
+    fixture({bulkJob:{started:false}}),
+  ],2);
+  assert.deepEqual(JSON.parse(JSON.stringify(counts)),{ready:1,loading:6,unavailable:1,failed:2,unchecked:2});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.playbackReadiness([]))),{ready:0,loading:0,unavailable:0,failed:0,unchecked:0});
+  assert.match(html,/id="playbackReadiness" role="status" aria-atomic="true"/);
+});
