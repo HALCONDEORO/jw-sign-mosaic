@@ -7,6 +7,9 @@
 - Keep saved and pending languages intact during startup. Apply to all includes languages not yet mounted.
 - Ignore stale collection responses, wait for a selected item before Apply, and retry failed collection requests instead of the previous video.
 
+- Open shared links in the current tab without overwriting the saved mosaic. Saving a shared view is explicit. Individual publication choices stay separate from the common selection.
+- Keep an intentionally empty mosaic on reload and explain when there is nothing to share.
+
 ## 1.5.1
 
 - Preserve an exact Bible verse in the shared mosaic selector while the language list loads, including when the first language has no verse markers.
