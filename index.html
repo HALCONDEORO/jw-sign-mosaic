@@ -412,7 +412,6 @@ async function retryEntry(x) {
   if (!failedVideo) return;
   if (x.bulkManaged && !x.video.src) { deferBulkEntry(x, x.coll, x.prog || x.want, true); return; }
   if (x.resetRetry) x.resetRetry();
-  x.syncSkipSrc = ''; // a valid retry may resume this tile
   if (x.video.src) { // the file is known: just reload it
     x.shouldPlay = false; // a retried tile reloads paused; Play all or Sync starts it with the others
     setStatus(x, 'loading'); x.video.load(); if (x.armWatchdog) x.armWatchdog();
@@ -546,17 +545,35 @@ function verseEnd(verses, start) {
   for (const sec of verses.values()) if (sec > start && sec < e) e = sec;
   return e === Infinity ? undefined : e;
 }
-// Wrap only on a real crossing of endAt while playing: the previous sample was before the end and this one is at or after it.
-// A manual seek re-bases the previous sample (see onVerseSeek), so seeking to or past the end never rewinds.
+// Wrap a real playback crossing; a manual seek uses the same verified limits as the mosaic controls.
 function loopVerse(x) { // true when the tile wrapped back to the start of its verse
-  if (!x.loop) return false; // full videos have no verse boundary to sample
+  if (!x.loop) return false;
   const v = x.video, prev = x.loopPrev, cur = v.currentTime;
-  x.loopPrev = cur;
-  if (!Number.isFinite(x.startAt) || !Number.isFinite(x.endAt) || v.paused || v.ended || v.seeking || syncing || v.src !== x.loopSrc) return false;
-  if (Number.isFinite(prev) && prev < x.endAt && cur >= x.endAt) { v.currentTime = x.startAt; x.loopPrev = x.startAt; return true; }
+  if (!Number.isFinite(x.startAt) || v.paused || v.ended || v.seeking || syncing || v.src !== x.loopSrc) return false;
+  if (Number.isFinite(x.endAt) && Number.isFinite(prev) && prev >= x.startAt && prev < x.endAt && cur >= x.endAt) {
+    v.currentTime = x.startAt; x.loopPrev = x.startAt; return true;
+  }
+  if (cur >= x.startAt && (!Number.isFinite(x.endAt) || cur < x.endAt)) x.loopPrev = cur;
   return false;
 }
-function onVerseSeek(x) { x.loopPrev = x.video.currentTime; } // a seek is not a crossing
+function onVerseSeek(x) { // native player, PiP and media-session seek events use these bounds too
+  const v = x.video, start = x.startAt, end = x.endAt, current = v.currentTime;
+  if (!x.loop || !Number.isFinite(start) || !Number.isFinite(v.duration) || !Number.isFinite(current) || !v.src || v.src !== x.loopSrc) return;
+  const w = verseSeekWindow(x, v.duration);
+  const last = Number.isFinite(x.loopPrev) && x.loopPrev >= start && x.loopPrev < v.duration ? x.loopPrev : start;
+  // With no next marker, do not infer a safe target from the duration. A real playback sample is safe.
+  const target = w ? (current >= start && current < end ? current : verseSeekTarget(w, current)) : Math.abs(current - start) <= 0.001 ? start : last;
+  if (Math.abs(current - target) > 0.001) { v.currentTime = target; return; }
+  x.loopPrev = target;
+}
+function onTilePlay(x) {
+  if (x.video.paused || x.video.ended) return;
+  x.shouldPlay = true; userPaused = false;
+  if (x.loop && !Number.isFinite(x.loopPrev)) x.loopPrev = x.startAt;
+}
+function onTilePause(x) {
+  if (x.video.paused && !x.video.ended) x.shouldPlay = false;
+}
 function onVerseEnded(x) { // the last verse runs to the chapter end: restart it only when playback reached the end naturally from inside the verse
   if (!x.loop || !Number.isFinite(x.startAt) || !x.shouldPlay || userPaused || syncing) return false;
   if (tiles.get(x.code) !== x || !x.video.src || x.video.src !== x.loopSrc || x.video.error || x.tile.classList.contains('novideo')) return false;
@@ -564,7 +581,7 @@ function onVerseEnded(x) { // the last verse runs to the chapter end: restart it
   const prev = x.loopPrev, dur = x.video.duration;
   if (!Number.isFinite(prev) || prev < x.startAt || (Number.isFinite(x.endAt) && prev >= x.endAt)) return false;
   if (Number.isFinite(dur) && prev >= dur) return false; // a seek to the very end of the chapter is not a natural crossing
-  x.video.currentTime = x.startAt; x.loopPrev = x.startAt;
+  x.loopPrev = x.startAt; x.video.currentTime = x.startAt;
   x.video.play().catch(() => {});
   return true;
 }
@@ -733,8 +750,6 @@ let syncGen = 0, syncing = false, userPaused = false;
 function cancelSync() { syncGen++; syncing = false; flashNotice(''); } // any pending startTogether stops before its next seek or play
 function snapshotOf(vs) { return vs.map(v => ({ v, src: v.src })); }
 function entryOf(v) { return [...tiles.values()].find(x => x.video === v); }
-// A skipped tile remembers the source it was skipped with; auto-resume leaves it paused until a new Sync, Retry or a new source.
-function markSkipped(s) { const x = entryOf(s.v); if (x) x.syncSkipSrc = s.src; }
 function stillValid(s) { // same tile, same source, no error, tile not marked unavailable
   return [...tiles.values()].some(x => x.video === s.v && !x.tile.classList.contains('novideo')) && s.v.src === s.src && !s.v.error;
 }
@@ -748,7 +763,6 @@ async function startTogether() {
   try {
     if ([...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
     if (cancelled()) return;
-    for (const x of tiles.values()) x.syncSkipSrc = ''; // a new run re-evaluates every tile
     const all = snapshotOf(activeVideos());
     let snaps = all;
     if (!snaps.length) return;
@@ -758,7 +772,7 @@ async function startTogether() {
     const ready = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.ready)));
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => ready[i] && stillValid(s));
-    if (!snaps.length) { skipped += total; all.forEach(markSkipped); return; }
+    if (!snaps.length) { skipped += total; return; }
     const target = syncTarget(snaps.map(s => s.v.currentTime), snaps.map(s => s.v.duration));
     // A Bible passage starts each tile at its own verse (the languages sign at different times); every other video uses the common timestamp.
     const targetOf = s => { const x = entryOf(s.v); return (x && Number.isFinite(x.startAt)) ? x.startAt : target; };
@@ -769,9 +783,9 @@ async function startTogether() {
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => settled[i] && stillValid(s) && s.v.readyState >= 2 && Math.abs(s.v.currentTime - targetOf(s)) <= 0.5);
     const played = await Promise.all(snaps.map(s => s.v.play().then(() => true, () => false))); // a rejected play() is not a sync either
-    const ok = new Set(snaps.filter((s, i) => played[i]));
+    if (cancelled()) return;
+    const ok = new Set(snaps.filter((s, i) => played[i] && stillValid(s) && !s.v.paused));
     skipped += total - ok.size;
-    all.filter(s => !ok.has(s)).forEach(markSkipped);
     ok.forEach(s => { const x = entryOf(s.v); if (x) x.shouldPlay = true; });
   } finally {
     if (!cancelled()) { syncing = false; flashNotice(skipped ? t('syncSkipped')(skipped) : '', skipped ? 8000 : 0); }
@@ -881,7 +895,7 @@ async function loadTileProgram(entry, item) {
   entry.swapPos = null; entry.resumeAfterSwap = false; // a quality-swap callback from the old program must never seek or resume the new one
   entry.prog = item ? item.naturalKey : '';
   entry.fileOptions = item ? (item.fileOptions || (item.media ? fileOptions(item.media) : null)) : null;
-  entry.shouldPlay = false; // a new source always loads paused
+  entry.shouldPlay = false; entry.loopPrev = undefined; // a new source starts paused and cannot inherit the old verse sample
   if (item) entry.want = '';
   tile.classList.remove('indet', 'verse-format-pending');
   if (entry.nomsg) entry.nomsg.textContent = t('naText');
@@ -1244,7 +1258,8 @@ async function addTile(lang) {
   video.addEventListener('seeking', () => onVerseSeek(entry));
   video.addEventListener('seeked', () => onVerseSeek(entry));
   video.addEventListener('loadeddata', loaded); // first frame ready: the tile is loaded and waits paused
-  video.addEventListener('play', () => { userPaused = false; }); // starting one tile by hand supersedes an old Pause all
+  video.addEventListener('play', () => onTilePlay(entry));
+  video.addEventListener('pause', () => onTilePause(entry));
   let retried = false;
   video.addEventListener('error', () => {
     clearTimeout(loadTimer);
@@ -1909,11 +1924,11 @@ document.getElementById('langES').addEventListener('click', () => setLang('es'))
 document.getElementById('langEN').addEventListener('click', () => setLang('en'));
 
 document.getElementById('playAll').addEventListener('click', startTogether);
-document.getElementById('pauseAll').addEventListener('click', () => { cancelSync(); userPaused = true; if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } });
+document.getElementById('pauseAll').addEventListener('click', () => { cancelSync(); userPaused = true; if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); } });
 document.getElementById('syncAll').addEventListener('click', startTogether);
 function anyPlaying() { return activeVideos().some(v => !v.paused && !v.ended); }
 function togglePlayAll() { // one key for both: pause everything when anything plays, otherwise start together
-  if (anyPlaying()) { if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.video.pause(); } }
+  if (anyPlaying()) { if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); } }
   else startTogether();
 }
 document.addEventListener('keydown', (e) => { // mosaic shortcuts; form fields and focused buttons keep their own keys
@@ -1942,16 +1957,7 @@ jumpSlider.addEventListener('input', () => { jumpDragging = true; document.getEl
 jumpSlider.addEventListener('change', async () => { await jumpAllTo(jumpSlider.value / 1000); jumpDragging = false; });
 document.getElementById('back10').addEventListener('click', () => skipAll(-10));
 document.getElementById('fwd10').addEventListener('click', () => skipAll(10));
-// Safety net: restart tiles that were playing (started by Play all / Sync) and that the browser paused on its own (throttling, stalls).
-// Tiles that never started, or were reloaded, stay paused.
-// It must never undo Pause all or interrupt a synchronized start.
-function autoResume() {
-  if (syncing || userPaused) return;
-  for (const x of tiles.values()) {
-    if (x.shouldPlay && x.video.src && x.video.paused && x.syncSkipSrc !== x.video.src && !x.tile.classList.contains('novideo')) x.video.play().catch(() => {});
-  }
-}
-setInterval(autoResume, 15000);
+// Do not periodically call play() on paused media: browsers cannot reliably distinguish a user pause from a background suspension.
 setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // verse loop: wrap at the next verse marker
 
 (async function init() {
