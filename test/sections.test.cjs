@@ -10,6 +10,6 @@ for(const lang of ['es','en']) test('Bible and Publications lead sections in '+l
 });
 test('one section order serves global and tile controls without replacing saved selection',()=>{
  assert.ok((html.match(/for \(const \[key, name\] of collectionsFor\(\)\)/g)||[]).length>=2);
- assert.match(html,/const chosen = pickGlobalColl/);
+ assert.match(html,/const chosen = keepSection[^\n]*pickGlobalColl/);
  assert.match(html,/coll: lang.coll \|\| 'StudioMonthlyPrograms'/);
 });

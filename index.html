@@ -1466,15 +1466,23 @@ async function refreshGlobalPrograms(keepProg) {
   showGlobalMode(gc.value === 'BIBLE' ? 'bible' : gc.value === 'PUBS' ? 'pubs' : '');
   if (gc.value === 'BIBLE') { await buildGlobalBible(); return; }
   if (gc.value === 'PUBS') { await buildGlobalPubs(); return; }
-  const first = [...tiles.values()][0];
+  const candidates = [...tiles.values()].sort((a, b) => tileGroup(a) - tileGroup(b)).slice(0, 4);
+  const first = candidates[0];
   gp.innerHTML = '';
-  if (!first || !gc.value) return;
-  const reuse = (first.coll === gc.value && first.items && first.items.length) ? first.items : null;
-  const pre0 = reuse ? null : cachedListing(first.code, gc.value); // the saved listing fills the list at once; the live list replaces it below
+  if (!first || !coll) return;
+  const pre0 = cachedListing(first.code, coll);
   if (pre0) for (const it of pre0) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, null); gp.appendChild(o); }
   applyGlobalProgramSelection(gp, pre0 || [], keepProg, coll, false);
-  const [items, tm] = await Promise.all([reuse || fetchCollection(first.code, gc.value), uiTitles(gc.value)]);
-  if (req !== globProgReq) return; // stale response: the user changed the selection again
+  const isCurrent = () => req === globProgReq && document.getElementById('globColl').value === coll;
+  const titles = uiTitles(coll);
+  let items = [];
+  for (const x of candidates) {
+    if (!isCurrent()) return;
+    items = x.coll === coll && x.items?.length ? x.items : await fetchCollection(x.code, coll, isCurrent);
+    if (items.length) break; // do not fan out to the entire catalogue just to fill one selector
+  }
+  const tm = await titles;
+  if (!isCurrent()) return; // stale response: the user changed the selection again
   gp.innerHTML = ''; // drop the provisional saved listing before filling the live one
   for (const it of items) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, tm); gp.appendChild(o); }
   applyGlobalProgramSelection(gp, items, keepProg, coll, true);
@@ -1501,7 +1509,8 @@ async function fillGlobalTracks(preferred) { // the video list of the chosen pub
 async function buildGlobalPubs() {
   const gp = document.getElementById('gPub'), gt = document.getElementById('gTrack');
   if (pubsUiLang === LANG) { await fillGlobalTracks(+gt.value || 1); return; } // already built: keep the choice, but show the video list again after another section
-  const p = (SEL.coll === 'PUBS' && parsePubKey(SEL.key)) || { code: gp.value || PUBS[0][0], track: +gt.value || 1 };
+  const draft = pubsUiLang && PUB_BY.has(gp.value) ? { code:gp.value, track:+gt.value || 1 } : null;
+  const p = draft || (SEL.coll === 'PUBS' && parsePubKey(SEL.key)) || { code: gp.value || PUBS[0][0], track: +gt.value || 1 };
   pubsUiLang = LANG;
   gp.innerHTML = '';
   for (const [code] of [...PUBS].sort((a, b) => a[LANG === 'es' ? 3 : 2].localeCompare(b[LANG === 'es' ? 3 : 2], LANG))) { const o = document.createElement('option'); o.value = code; o.textContent = pubName(code); gp.appendChild(o); }
@@ -1590,7 +1599,11 @@ const publicationOptionsObserver = new MutationObserver(renderPublicationSearch)
 for (const id of ['globProg', 'gPub']) publicationOptionsObserver.observe(document.getElementById(id), {
   attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true
 });
-let bibleUiLang = '', gvReq = 0, biblePickerEdited = false;
+let bibleUiLang = '', gvReq = 0, biblePickerEdited = false, verseSources = '';
+function bibleLanguageCodes() {
+  return [...tiles.values()].sort((a,b) => tileGroup(a)-tileGroup(b)).slice(0,6).map(x => x.code);
+}
+function numberedVerses(markers) { return [...markers].filter(n => Number.isInteger(n) && n > 0); }
 function fillGlobalChapters(preferred, verse = 0) {
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap');
   const n = BIBLE_CHAPTERS[(+gb.value || 1) - 1];
@@ -1602,6 +1615,8 @@ function fillGlobalChapters(preferred, verse = 0) {
 async function fillGlobalVerses(preferred) { // verse numbers come from the verse markers of the first tile that has this chapter
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap'), gv = document.getElementById('gVerse');
   const req = ++gvReq, book = +gb.value, chap = +gc.value;
+  const codes = bibleLanguageCodes();
+  verseSources = codes.join(',');
   const saved = Number.isInteger(preferred) && preferred > 0 ? preferred : null;
   const paint = (markers, current) => {
     gv.innerHTML = '';
@@ -1612,19 +1627,24 @@ async function fillGlobalVerses(preferred) { // verse numbers come from the vers
     gv.value = current;
   };
   paint([], saved === null ? '' : String(saved));
-  for (const code of [...tiles.keys()].slice(0, 6)) {
+  for (const code of codes) {
     const r = await fetchBibleChapter(code, book, chap);
     if (req !== gvReq) return;
-    if (r.state === 'ok' && r.verses.size) {
-      paint(r.verses.keys(), gv.value); // respect a choice made while markers were loading
+    const numbers = r.state === 'ok' ? numberedVerses(r.verses.keys()) : [];
+    if (numbers.length) {
+      paint(numbers, gv.value); // respect a choice made while markers were loading
       return;
     }
   }
 }
 async function buildGlobalBible() {
-  if (bibleUiLang === LANG) return; // already built: the user's choice is kept
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap'), gv = document.getElementById('gVerse');
-  const p = (SEL.coll === 'BIBLE' && parseBibleKey(SEL.key)) || { book: +gb.value || 43, chapter: +gc.value || 3, verse: +gv.value || 0 };
+  if (bibleUiLang === LANG) {
+    if (bibleLanguageCodes().join(',') !== verseSources) await fillGlobalVerses(+gv.value || 0);
+    return;
+  }
+  const draft = bibleUiLang && gb.value && gc.value ? {book:+gb.value,chapter:+gc.value,verse:+gv.value || 0} : null;
+  const p = draft || (SEL.coll === 'BIBLE' && parseBibleKey(SEL.key)) || { book: +gb.value || 43, chapter: +gc.value || 3, verse: +gv.value || 0 };
   bibleUiLang = LANG;
   gb.innerHTML = '';
   BIBLE_NAMES[LANG].forEach((n, i) => { const o = document.createElement('option'); o.value = String(i + 1); o.textContent = n; gb.appendChild(o); });
@@ -1644,7 +1664,7 @@ function pickGlobalColl(keys, sel, firstColl, prevColl, touched) {
   if (prevColl && keys.includes(prevColl)) return prevColl;
   return firstColl && keys.includes(firstColl) ? firstColl : '';
 }
-function refreshGlobalPicker(force) {
+function refreshGlobalPicker(force, keepSection = false) {
   const gc = document.getElementById('globColl');
   const gp = document.getElementById('globProg');
   if (!force && (document.activeElement === gc || document.activeElement === gp)) return; // do not rebuild while the user is interacting with it
@@ -1655,7 +1675,8 @@ function refreshGlobalPicker(force) {
   const prevColl = gc.value, prevProg = gp.value;
   gc.innerHTML = '';
   for (const [key, name] of collectionsFor()) { const o = document.createElement('option'); o.value = key; o.textContent = name; gc.appendChild(o); }
-  const chosen = pickGlobalColl([...gc.options].map(o => o.value), SEL, first && first.coll, prevColl, globTouched);
+  const keys = [...gc.options].map(o => o.value);
+  const chosen = keepSection && keys.includes(prevColl) ? prevColl : pickGlobalColl(keys, SEL, first && first.coll, prevColl, globTouched);
   if (chosen) gc.value = chosen;
   // the program picker always follows the chosen category
   refreshGlobalPrograms(gc.value === prevColl ? prevProg : (!globTouched && gc.value === SEL.coll ? SEL.key : ''));
@@ -2055,7 +2076,7 @@ function setLang(l) {
     x.selColl.setAttribute('aria-label', t('collLbl') + ' — ' + lbl);
     x.sel.setAttribute('aria-label', t('progLbl') + ' — ' + lbl);
   }
-  refreshGlobalPicker(true);
+  refreshGlobalPicker(true, true);
   for (const x of tiles.values()) relabelTile(x);
   setMainTile(mainCode); // the main/unmain titles follow the interface language
   renderAddList();
@@ -2084,7 +2105,8 @@ document.addEventListener('keydown', (e) => { // mosaic shortcuts; form fields a
 });
 
 setInterval(() => { // keep the slider on the first playing tile
-  const v = activeVideos().find(x => Number.isFinite(x.duration) && x.duration > 0);
+  const playable = activeVideos().filter(x => Number.isFinite(x.duration) && x.duration > 0);
+  const v = playable.find(x => !x.paused && !x.ended) || playable[0];
   if (!v || jumpDragging) return;
   const entry = entryOf(v), w = verseSeekWindow(entry, v.duration);
   if (entry?.loop && !w) return;

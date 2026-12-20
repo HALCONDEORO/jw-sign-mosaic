@@ -715,7 +715,7 @@ test('"For all" follows the restored mosaic selection until the user picks a sec
   assert.equal(p(keys,{coll:'',key:''},'VODMusicVideos','',false),'VODMusicVideos','no selection: first tile section');
   assert.equal(p(keys,{coll:'GONE',key:'x'},'','',false),'','unknown section is ignored');
   assert.match(script,/addEventListener\('change', \(\) => \{\s*globTouched = true;/);
-  assert.match(script,/pickGlobalColl\(\[\.\.\.gc\.options\]/);
+  assert.match(script,/pickGlobalColl\(keys, SEL/);
 });
 
 test('Bible tile: asking for a new passage stops the old one at once, before the API answers, and keeps the request',async()=>{
@@ -1158,7 +1158,7 @@ test('quality selector: element, options, persistence and live swap are wired',(
   assert.match(fj,/AbortController/);assert.match(fj,/setTimeout\(\(\) => ctrl\.abort\(\), timeoutMs\)/);assert.match(fj,/clearTimeout\(timer\)/,'network calls are bounded');
   const fp=grab(/async function fillPrograms\([\s\S]*?\n}\n/);
   assert.match(fp,/cachedListing\(code, coll\)/,'tile selector shows the saved listing while the network answers');
-  assert.match(script,/cachedListing\(first\.code, gc\.value\)/,'global picker shows the saved listing while the network answers');
+  assert.match(script,/cachedListing\(first\.code, coll\)/,'global picker shows the saved listing while the network answers');
 });
 test('applyQuality keeps position and real playback state; rapid swaps keep the pending position',()=>{
   const c=vm.createContext({Number,cancelRetry(){},tiles:new Map()});
@@ -1408,8 +1408,8 @@ function versePickerWorld(fetchBibleChapter, codes) {
   const verse={value:'',appendChild(o){options.push(o);},set innerHTML(_) {options.length=0;this.value='';}};
   const fields={gBook:{value:'22'},gChap:{value:'1'},gVerse:verse};
   const c=vm.createContext({document:{getElementById:k=>fields[k],createElement:()=>({})},t:()=> 'Whole chapter',
-    tiles:new Map(codes.map(k=>[k,{}])),gvReq:0,fetchBibleChapter});
-  vm.runInContext(grab(/async function fillGlobalVerses\([\s\S]*?\n}/),c);
+    tiles:new Map(codes.map(k=>[k,{code:k}])),gvReq:0,verseSources:'',tileGroup:()=>0,fetchBibleChapter});
+  vm.runInContext([grab(/function bibleLanguageCodes\([\s\S]*?\n}/),grab(/function numberedVerses[^\n]*/),grab(/async function fillGlobalVerses\([\s\S]*?\n}/)].join('\n'),c);
   return {fill:vm.runInContext('fillGlobalVerses',c),c,verse,options};
 }
 test('shared verse does not become the whole chapter while the first language has no markers',async()=>{
@@ -1431,6 +1431,13 @@ test('late shared verse markers do not undo a manual chapter change or a whole-c
   const other=versePickerWorld(()=>Promise.resolve({state:'ok',verses:new Map([[1,1],[4,4]])}),['ASL']);
   const hydrated=other.fill(4);other.verse.value='';await hydrated;
   assert.equal(other.verse.value,'');
+});
+test('a newly added marked language hydrates a chapter without offering marker zero as a verse',async()=>{
+  const w=versePickerWorld(code=>Promise.resolve(code==='ISG'?{state:'none'}:{state:'ok',verses:new Map([[0,0],[1,2],[2,7]])}),['ISG']);
+  await w.fill(0);assert.deepEqual(w.options.map(o=>o.value),['']);
+  w.c.tiles.set('ASL',{code:'ASL'});await w.fill(0);
+  assert.deepEqual(w.options.map(o=>o.value),['','1','2']);assert.equal(w.verse.value,'');
+  assert.match(script,/bibleLanguageCodes\(\)\.join\(','\) !== verseSources/);
 });
 // The toolbar works within the marked clip; the standalone full-video helpers remain unchanged.
 function toolbarSeekWorld(wholeOnly = false) {
