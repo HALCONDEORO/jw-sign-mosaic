@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Type or paste a Bible reference under Change, preview what it means, and apply it to all languages only when ready.
+
 - Keep manual pauses in effect and keep individual video seeks within an exact Bible verse. A last verse started from its own player repeats after a natural ending. Pause all also clears pending playback when video quality changes.
 
 - Keep saved and pending languages intact during startup. Apply to all includes languages not yet mounted.
