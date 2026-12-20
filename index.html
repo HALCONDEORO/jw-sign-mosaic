@@ -65,26 +65,31 @@
   .tile .note { font-size:12px; color:var(--muted); padding:0 8px 6px; }
   .globrow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 18px; border-bottom:1px solid var(--border); background:#0a0d12; font-size:13px; color:var(--muted); }
   .globrow { position:relative; }
-  .pubsearch { position:relative; flex:0 1 218px; min-width:min(180px,100%); }
-  #globSearch { width:100%; font-size:16px; }
-  #globProg, #gPub { max-width:100%; min-width:0; }
-  #gCitationWrap { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
-  #gCitationLabel { color:var(--text); font-weight:600; }
-  #gCitation { min-width:0; width:min(100%,258px); font-size:16px; }
-  #globColl { min-width:0; max-width:100%; }
+  #globProg, #gPub, #globColl { max-width:100%; min-width:0; }
   #globApply:disabled { color:var(--muted); border-color:var(--border); cursor:not-allowed; }
-  #gCitation[aria-invalid="true"] { border-color:#f85149; }
-  #gCitationStatus { color:var(--muted); font-size:13px; }
-  #gCitationStatus:empty { display:none; }
-  #gCitationMethod:not([hidden]) { display:flex; align-items:center; gap:4px 10px; flex:1 0 100%; max-width:370px; }
-  #gCitationMethod button { background:none; border-color:transparent; color:var(--accent); font-size:13px; min-height:34px; padding:2px 1px; text-decoration:underline; flex:none; }
-  #globSearchPanel { position:absolute; left:0; top:calc(100% + 5px); width:100%;
-    max-height:220px; overflow:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px;
-    z-index:10; box-shadow:0 8px 24px rgba(0,0,0,.5); }
-  #globSearchStatus { margin:0; padding:7px 10px; }
-  #globSearchResults { margin:0; padding:0; list-style:none; }
-  #globSearchResults button { width:100%; border:0; border-radius:0; text-align:left; background:none; }
-  #globSearchResults button:hover { background:#21262d; }
+  #globalSearchWrap { flex:1 0 100%; display:grid; gap:6px; min-width:0; max-width:660px; }
+  #globalSearchLabel { color:var(--text); font-weight:600; }
+  #globalSearchInputRow { display:flex; gap:6px; }
+  #globalQuery { flex:1; width:0; min-width:0; font-size:16px; }
+  #globalSearchSubmit { min-height:38px; }
+  #globalSearchSubmit:disabled { cursor:not-allowed; color:var(--muted); }
+  #globalSearchPanel { padding:6px; border:1px solid var(--border); border-radius:8px; background:var(--panel); }
+  #globalSearchStatus, #globalSearchLimit { margin:2px 4px; }
+  #globalSearchStatus:empty, #globalSearchLimit:empty { display:none; }
+  #globalSearchResults { max-height:min(30vh,220px); overflow:auto; margin:0; padding:0; list-style:none; }
+  #globalSearchResults button { width:100%; min-height:44px; border:0; border-radius:0; text-align:left; background:none; overflow-wrap:anywhere; }
+  #globalSearchResults button:focus-visible { outline-offset:-2px; }
+  #globalSearchResults button:hover { background:#21262d; }
+  #globalSearchResults button small { display:block; color:var(--muted); margin-top:2px; }
+  #globalSearchRetry, #globalSearchMore { margin:4px; }
+  #globalSearchCoverage { margin:4px; }
+  #globalSearchCoverage summary { cursor:pointer; min-height:26px; padding:4px 0; }
+  #globalSearchCoverageList { margin:3px 0; max-height:84px; overflow:auto; overflow-wrap:anywhere; }
+  #globalSearchHelp { font-size:12px; }
+  #globalSearchHelp a { color:var(--accent); }
+  #globalSearchMode:not([hidden]) { display:flex; justify-content:space-between; align-items:center; gap:4px 8px; }
+  #globalSearchPick { overflow-wrap:anywhere; }
+  #globalSearchToggle { background:none; border-color:transparent; color:var(--accent); font-size:13px; min-height:34px; padding:2px 1px; text-decoration:underline; flex:none; margin-left:auto; }
   #grid.featured .tile.main { grid-column:1 / -1; }
   #grid.featured .tile.main video { max-height:72vh; }
   .tile-head button.on { border-color:var(--accent); color:var(--accent); }
@@ -133,8 +138,7 @@
     #compactActions button { min-height:38px; padding:5px 7px; font-size:13px; }
     .globrow, .controls { padding-inline:12px; }
     #globalChange { gap:6px; }
-    #gCitationMethod:not([hidden]) { justify-content:space-between; }
-    #globColl, #gCitation { flex:1 1 0; min-width:0; }
+    #globColl { flex:1 1 0; min-width:0; }
     #gBook { flex:1 0 100%; min-width:0; }
     #gChap, #gVerse { min-width:0; }
     #gChap { flex:1 1 76px; }
@@ -222,28 +226,33 @@
 <p id="capacityNote" style="margin:10px 18px;color:var(--muted);font-size:13px"></p>
 </div>
 <div class="globrow" id="globalChange" hidden>
-  <label id="tForAll" for="globColl">Sección</label>
-  <select id="globColl" aria-label="Section for all tiles"></select>
-  <div id="gCitationWrap">
-    <label id="gCitationLabel" for="gCitation"></label>
-    <input id="gCitation" type="search" autocomplete="off" spellcheck="false" maxlength="80" aria-describedby="gCitationStatus" aria-invalid="false">
-    <div id="gCitationMethod" hidden>
-      <span id="gCitationStatus" role="status"></span>
-      <button type="button" id="gCitationToggle"></button>
+  <div id="globalSearchWrap" role="search" aria-labelledby="globalSearchLabel">
+    <label id="globalSearchLabel" for="globalQuery"></label>
+    <div id="globalSearchInputRow">
+      <input id="globalQuery" type="search" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="globalSearchResults" aria-describedby="globalSearchHelp">
+      <button id="globalSearchSubmit" type="button"></button>
+    </div>
+    <div id="globalSearchHelp"><span id="globalSearchHelpText"></span> <a id="globalTextSearch" href="https://wol.jw.org/es/wol/s/r4/lp-s?q=" target="_blank" rel="noopener noreferrer"></a></div>
+    <div id="globalSearchPanel" hidden>
+      <p id="globalSearchStatus" role="status" aria-atomic="true"></p>
+      <ul id="globalSearchResults"></ul>
+      <p id="globalSearchLimit"></p>
+      <details id="globalSearchCoverage" hidden><summary id="globalSearchCoverageSummary"></summary><p id="globalSearchCoverageList"></p></details>
+      <button id="globalSearchMore" type="button" hidden></button>
+      <button id="globalSearchRetry" type="button" hidden></button>
+    </div>
+    <div id="globalSearchMode" hidden>
+      <span id="globalSearchPick" role="status"></span>
+      <button type="button" id="globalSearchToggle"></button>
     </div>
   </div>
+  <label id="tForAll" for="globColl">Sección</label>
+  <select id="globColl" aria-label="Section for all tiles"></select>
   <select id="globProg" aria-label="Publication for all tiles"></select>
   <select id="gBook" hidden></select>
   <select id="gChap" hidden></select>
   <select id="gVerse" hidden></select>
   <select id="gPub" hidden></select>
-  <div class="pubsearch" id="globSearchWrap" hidden>
-    <input id="globSearch" type="search" autocomplete="off" aria-label="Search publications" aria-controls="globSearchPanel">
-    <div id="globSearchPanel" hidden>
-      <p id="globSearchStatus" role="status"></p>
-      <ul id="globSearchResults"></ul>
-    </div>
-  </div>
   <select id="gTrack" hidden></select>
   <button id="globApply"></button>
   <span id="globSelectionNote" role="status"></span>
@@ -260,8 +269,8 @@ let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load th
 const I18N = {
   es: {
     presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
-    citationLabel: 'Escribir cita', citationExample: 'Ej.: Jn 3:16', citationInvalid: 'Usa un formato como Jn 3:16.', citationMissing: 'Ese versículo no existe.',
-    applyTyped: 'Aplicar cita', applyMenus: 'Aplicar selección', applyTypedAll: 'Aplicar cita a todas', applyMenusAll: 'Aplicar selección a todas', useCitationMenus: 'Usar selectores', useCitationTyped: 'Usar cita',
+    citationMissing: 'Ese versículo no existe.', applyTyped: 'Aplicar cita', applyMenus: 'Aplicar selección', applyResult: 'Aplicar resultado', applyTypedAll: 'Aplicar cita a todas', applyMenusAll: 'Aplicar selección a todas', applyResultAll: 'Aplicar resultado a todas', useCitationMenus: 'Usar selectores', useSearchResult: 'Usar búsqueda',
+    searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Citas y títulos; no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones por buscar.', searchMore: 'Buscar en más secciones', searchPrompt: 'Pulsa Buscar para incluir los títulos de todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchLimit: 'Primeros 24 resultados. Añade palabras para afinar.', searchRetry: 'Reintentar secciones',
     readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
@@ -271,9 +280,7 @@ const I18N = {
     addBtn: '＋ Añadir lengua…', searchPh: 'Buscar lengua (nombre o código)…', noResults: 'Sin resultados.',
     collLbl: 'Sección', progLbl: 'Publicación', globCollLbl: 'Sección para todas', globProgLbl: 'Publicación para todas',
     forAll: 'Sección', applyAll: 'Aplicar a todas',
-    globSearchPh: 'Buscar publicación…', globSearchNone: 'Sin resultados en esta sección.',
     globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
-    globSearchCount: n => n === 1 ? '1 resultado en esta sección' : n + ' resultados en esta sección',
     counter: n => n + ' lenguas seleccionadas',
     loading: 'Cargando…', retrying: 'Reintentando…',
     slowMsg: 'Sigue sin cargar. Toca aquí para reintentar.',
@@ -314,8 +321,8 @@ const I18N = {
   },
   en: {
     presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
-    citationLabel: 'Type reference', citationExample: 'E.g. Jn 3:16', citationInvalid: 'Use a format like Jn 3:16.', citationMissing: 'That verse does not exist.',
-    applyTyped: 'Apply reference', applyMenus: 'Apply selection', applyTypedAll: 'Apply reference to all', applyMenusAll: 'Apply selection to all', useCitationMenus: 'Use selectors', useCitationTyped: 'Use reference',
+    citationMissing: 'That verse does not exist.', applyTyped: 'Apply reference', applyMenus: 'Apply selection', applyResult: 'Apply result', applyTypedAll: 'Apply reference to all', applyMenusAll: 'Apply selection to all', applyResultAll: 'Apply result to all', useCitationMenus: 'Use selectors', useSearchResult: 'Use search',
+    searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'References and titles; not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched yet.', searchMore: 'Search more sections', searchPrompt: 'Press Search to include titles from all video sections.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchLimit: 'First 24 results. Add words to narrow the list.', searchRetry: 'Retry sections',
     readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
@@ -325,9 +332,7 @@ const I18N = {
     addBtn: '＋ Add language…', searchPh: 'Search language (name or code)…', noResults: 'No results.',
     collLbl: 'Section', progLbl: 'Publication', globCollLbl: 'Section for all tiles', globProgLbl: 'Publication for all tiles',
     forAll: 'Section', applyAll: 'Apply to all',
-    globSearchPh: 'Search publications…', globSearchNone: 'No results in this section.',
     globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
-    globSearchCount: n => n === 1 ? '1 result in this section' : n + ' results in this section',
     counter: n => n + ' languages selected',
     loading: 'Loading…', retrying: 'Retrying…',
     slowMsg: 'Still not loading. Tap here to retry.',
@@ -504,7 +509,7 @@ function setSharedView(shared) {
 function updatePendingSelection(coll, key) {
   for (const [code, descriptor] of pendingRestore) pendingRestore.set(code, { ...descriptor, coll, prog: '', want: key });
 }
-function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); }
+function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); if (showSearchResults) queueGlobalSearchRender(); }
 function tileGroup(x) { // available, pending discovery, retriable error, confirmed no video
   if (x.status && x.status.style.display !== 'none' && x.status.classList.contains('err') && x.statusKey !== 'slowMsg') return 2;
   if (x.tile.classList.contains('novideo')) return 3;
@@ -600,7 +605,7 @@ async function fetchJSON(url, timeoutMs = 12000) { // bounded: a hung API must n
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
   try {
     const r = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) { const error = new Error('HTTP ' + r.status); error.status = r.status; throw error; }
     return await r.json();
   } finally { if (timer) clearTimeout(timer); }
 }
@@ -1653,7 +1658,7 @@ function applyGlobalProgramSelection(select, items, keepProg, coll, settled) {
   const explicit = globExplicitProgram && globExplicitProgram.coll === coll && globExplicitProgram.key;
   select.selectedIndex = globalProgramIndex(items, keepProg, explicit);
   globProgramMissing = !!(settled && explicit && select.selectedIndex < 0);
-  renderPublicationSearch();
+  renderGlobalApply();
 }
 async function refreshGlobalPrograms(keepProg) {
   const req = ++globProgReq;
@@ -1715,121 +1720,367 @@ async function buildGlobalPubs() {
   gp.setAttribute('aria-label', t('pubLbl')); gt.setAttribute('aria-label', t('trackLbl'));
   await fillGlobalTracks(p.track);
 }
-document.getElementById('gPub').addEventListener('change', () => { useGlobalMenus(); fillGlobalTracks(1); renderPublicationSearch(); });
-document.getElementById('gTrack').addEventListener('change', () => { useGlobalMenus(); renderPublicationSearch(); });
+document.getElementById('gPub').addEventListener('change', () => { useGlobalMenus(); fillGlobalTracks(1); renderGlobalApply(); });
+document.getElementById('gTrack').addEventListener('change', () => { useGlobalMenus(); renderGlobalApply(); });
 
 function publicationSearchKey(text) {
   return String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
-function matchingPublications(entries, query) {
-  const terms = publicationSearchKey(query).split(' ').filter(Boolean);
-  if (!terms.length) return [];
-  return entries.filter(entry => {
-    const fields = [entry.label, ...(entry.aliases || [])].map(publicationSearchKey);
-    return fields.some(field => terms.every(term => field.includes(term)));
-  });
-}
-const globSearchWrap = document.getElementById('globSearchWrap');
-const globSearch = document.getElementById('globSearch');
-const globSearchPanel = document.getElementById('globSearchPanel');
-const globSearchResults = document.getElementById('globSearchResults');
-const globSearchStatus = document.getElementById('globSearchStatus');
-let publicationSearchMatches = [];
+const searchField = document.getElementById('globalQuery');
+const searchStatus = document.getElementById('globalSearchStatus');
+const searchPanel = document.getElementById('globalSearchPanel');
+const searchResults = document.getElementById('globalSearchResults');
+const searchMode = document.getElementById('globalSearchMode');
+const searchToggle = document.getElementById('globalSearchToggle');
+const searchPickLabel = document.getElementById('globalSearchPick');
+let globalApplySource = 'menus', globalSearchPick = null, showSearchResults = false;
+let lastSearchMatches = [], searchRenderKey = '';
+const searchCatalogs = new Map(), searchSectionStore = new Map(), pendingSearchSections = [];
+let activeSearchSections = 0, searchDataRevision = 0;
+function useGlobalMenus() { globalApplySource = 'menus'; showSearchResults = false; }
 function activePublicationSelector() {
   const gp = document.getElementById('globProg'), pub = document.getElementById('gPub');
   return !pub.hidden ? pub : !gp.hidden ? gp : null;
 }
-const gCitation = document.getElementById('gCitation');
-const gCitationStatus = document.getElementById('gCitationStatus');
-const gCitationMethod = document.getElementById('gCitationMethod');
-const gCitationToggle = document.getElementById('gCitationToggle');
-let globalApplySource = 'menus';
-function useTypedBibleDraft(draft) { return draft.pending && globalApplySource === 'typed'; }
-function useGlobalMenus() { globalApplySource = 'menus'; }
-function typedBibleDraft() {
-  if (!gCitation.value.trim()) return { pending:false, passage:null };
-  return { pending:true, ...parseTypedBibleCitation(gCitation.value) };
-}
-function refreshTypedCitation(draft = typedBibleDraft()) {
-  const invalid = draft.pending && !draft.passage;
-  gCitation.setAttribute('aria-invalid', String(invalid));
-  const typed = useTypedBibleDraft(draft);
-  gCitationMethod.hidden = !draft.pending;
-  const apply = document.getElementById('globApply');
-  const label = t(draft.pending ? (typed ? 'applyTyped' : 'applyMenus') : 'applyAll');
-  setText(apply, label);
-  apply.setAttribute('aria-label', draft.pending ? t(typed ? 'applyTypedAll' : 'applyMenusAll') : label);
-  setText(gCitationToggle, t(typed ? 'useCitationMenus' : 'useCitationTyped'));
-  const message = !draft.pending ? '' : invalid ? t(draft.nonexistent ? 'citationMissing' : 'citationInvalid') : bibleLabel(draft.passage);
-  if (gCitationStatus.textContent !== message) gCitationStatus.textContent = message;
-}
-function clearTypedCitation() { gCitation.value = ''; useGlobalMenus(); refreshTypedCitation(); }
-gCitation.addEventListener('input', () => { globalApplySource = gCitation.value.trim() ? 'typed' : 'menus'; renderPublicationSearch(); });
-gCitationToggle.addEventListener('click', () => {
-  const draft = typedBibleDraft();
-  if (!draft.pending) return;
-  globalApplySource = useTypedBibleDraft(draft) ? 'menus' : 'typed';
-  renderPublicationSearch();
-});
-function renderPublicationSearch() {
-  const select = activePublicationSelector();
-  const visible = !!select;
-  globSearchWrap.hidden = !visible;
-  const searching = visible && !!globSearch.value.trim();
-  const apply = document.getElementById('globApply');
-  const explicit = globExplicitProgram && globExplicitProgram.coll === document.getElementById('globColl').value;
-  const missing = !!(explicit && select && select.id === 'globProg' && select.value !== globExplicitProgram.key);
-  const coll = document.getElementById('globColl').value;
-  const draft = typedBibleDraft(), typed = useTypedBibleDraft(draft); refreshTypedCitation(draft);
-  const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
-  apply.disabled = typed ? !draft.passage : (searching || missing || !hasTarget); // wait for an actual selection, never relabel a tile with no target
-  document.getElementById('globSelectionNote').textContent = !typed && missing && globProgramMissing ? t('globSelectionMissing') : '';
-  globSearchPanel.hidden = !searching;
-  globSearchResults.replaceChildren();
-  publicationSearchMatches = [];
-  if (!searching) { globSearchStatus.textContent = ''; return; }
-  const entries = [...select.options].filter(o => o.value).map(o => {
-    const pub = select.id === 'gPub' && PUB_BY.get(o.value);
-    return { value: o.value, label: o.textContent, aliases: pub ? [pub[2], pub[3], pub[0]] : [] };
+function searchVideoRows(items, coll) {
+  return (Array.isArray(items) ? items : []).filter(m => m?.type === 'video' && typeof m.title === 'string' && m.title.trim()).flatMap(m => {
+    const key = normKey({ naturalKey:m.naturalKey, agnostic:m.languageAgnosticNaturalKey });
+    if (!sanitizeSel({coll,key}).key) return [];
+    const ref = Array.isArray(m.printReferences) && m.printReferences.find(v => typeof v === 'string' && /^[A-Za-z0-9._-]{1,45}$/.test(v) && !/\.v$/i.test(v));
+    const year = typeof m.firstPublished === 'string' && /^(?:19|20)\d\d(?=-\d\d-\d\dT)/.exec(m.firstPublished)?.[0];
+    return [{ coll, key, label:m.title, ref:ref || '', year:year || '' }];
   });
-  publicationSearchMatches = matchingPublications(entries, globSearch.value);
-  globSearchStatus.textContent = publicationSearchMatches.length ? t('globSearchCount')(publicationSearchMatches.length) : t('globSearchNone');
-  for (const item of publicationSearchMatches) {
-    const row = document.createElement('li'), btn = document.createElement('button');
-    btn.type = 'button'; btn.textContent = item.label;
-    btn.addEventListener('click', () => selectPublicationSearchMatch(select, item.value));
-    row.appendChild(btn); globSearchResults.appendChild(row);
+}
+async function readSearchVideoSection(code, coll) {
+  let data;
+  try { data = await fetchCategoryJSON(code,coll); }
+  catch (error) {
+    if (error?.status === 404) return {out:[],partial:false,unlisted:true};
+    throw error;
+  }
+  const category = data.category;
+  if (!category || category.key !== coll) throw new Error('Unexpected catalogue');
+  const out = searchVideoRows(category.media, coll);
+  let partial = !!(data.pagination && data.pagination.totalCount > (category.media || []).length), unlistedChildren = 0;
+  for (const sub of category.subcategories || []) {
+    if (Array.isArray(sub.media) && (sub.media.length || sub.mediaCount === 0)) out.push(...searchVideoRows(sub.media, coll));
+    else if (typeof sub.key === 'string' && /^[A-Za-z0-9_-]+$/.test(sub.key) && sub.key !== coll) {
+      try {
+        const child = await fetchCategoryJSON(code, sub.key);
+        if (!child.category || child.category.key !== sub.key) throw new Error('Unexpected subcategory');
+        out.push(...searchVideoRows(child.category.media, coll));
+        if (child.pagination && child.pagination.totalCount > (child.category.media || []).length) partial = true;
+      } catch (e) { if (e?.status === 404) unlistedChildren++; else partial = true; }
+    } else { partial = true; }
+  }
+  return { out, partial, unlistedChildren };
+}
+function currentSearchCodes(lang) {
+  return uniqueSearchCodes(UI_SOURCES[lang],[...tiles.keys(),...pendingRestore.keys()]);
+}
+function uniqueSearchCodes(base,selected) {
+  return [...new Set([...base,...selected.filter(validLanguageCode)])];
+}
+function getSearchCatalog(lang) {
+  const selected = new Set([...tiles.keys(),...pendingRestore.keys()]);
+  const codes = uniqueSearchCodes(UI_SOURCES[lang],[...selected]), signature = codes.join(',')+'|'+[...selected].join(',');
+  if (searchCatalogs.get(lang)?.signature !== signature) {
+    const sections = collectionsFor().map(([coll]) => coll).filter(coll => coll !== 'BIBLE' && coll !== 'PUBS');
+    const jobs = codes.flatMap(code => sections.map(coll => {
+      const key = code + '|' + coll;
+      if (!searchSectionStore.has(key)) searchSectionStore.set(key,{code,coll,result:null,promise:null});
+      return searchSectionStore.get(key);
+    }));
+    searchCatalogs.set(lang,{signature,codes,sections,jobs,selected,loading:false});
+  }
+  return searchCatalogs.get(lang);
+}
+function pumpSearchSections() {
+  while (activeSearchSections < 3 && pendingSearchSections.length) {
+    const {code,coll,resolve,reject} = pendingSearchSections.shift();
+    activeSearchSections++;
+    void readSearchVideoSection(code,coll).then(resolve,reject).finally(() => { activeSearchSections--; pumpSearchSections(); });
   }
 }
-function selectPublicationSearchMatch(select, value) {
-  if (select !== activePublicationSelector() || ![...select.options].some(o => o.value === value)) return;
-  select.value = value;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
-  globSearch.value = '';
-  renderPublicationSearch();
-  select.focus();
+function scheduleSearchSection(code,coll) {
+  return new Promise((resolve,reject) => { pendingSearchSections.push({code,coll,resolve,reject}); pumpSearchSections(); });
 }
-globSearch.addEventListener('input', () => { if (globSearch.value.trim()) useGlobalMenus(); renderPublicationSearch(); });
+function loadSearchJob(job) {
+  if (!job.promise) {
+    job.promise = (async () => {
+      try {
+        const listing = await scheduleSearchSection(job.code,job.coll);
+        if (listing.partial && job.result?.out.length) {
+          const seen = new Set(listing.out.map(row => row.key));
+          listing.out.push(...job.result.out.filter(row => !seen.has(row.key)));
+        }
+        job.result = listing;
+      } catch (e) {
+        job.result = {out:job.result?.out || [],partial:true};
+      } finally {
+        job.promise = null; searchDataRevision++; queueGlobalSearchRender();
+      }
+    })();
+  }
+  return job.promise;
+}
+function searchBatch(state,retry,{saveData = false,first = false} = {}) {
+  const eligible = new Map(state.jobs.filter(job => retry ? job.result?.partial : !job.result).map(job => [job.code+'|'+job.coll,job]));
+  const selected = state.codes.filter(code=>state.selected.has(code));
+  const reference = state.codes.filter(code=>!state.selected.has(code));
+  const groups = [];
+  for (let i=0;i<selected.length;i+=3) groups.push(selected.slice(i,i+3));
+  if (reference.length) groups.push(reference);
+  const priority = ['VODProgramsEvents','VODMusicVideos','StudioMonthlyPrograms','VODStudio'];
+  const sections = [...new Set([...priority.filter(coll=>state.sections.includes(coll)),...state.sections])];
+  const limit = saveData ? (first ? 6 : 12) : (first ? 15 : 24), order = [];
+  for (const group of groups) for (const coll of sections) for (const code of group) {
+    const job = eligible.get(code+'|'+coll);
+    if (job) order.push(job);
+    if (order.length === limit) return order;
+  }
+  return order;
+}
+async function loadSearchCatalog(lang,retry = false) {
+  const state = getSearchCatalog(lang);
+  if (state.loading) return;
+  const first = !state.firstBatchStarted;
+  const queue = searchBatch(state,retry,{first,saveData:typeof navigator !== 'undefined' && !!navigator.connection?.saveData});
+  if (!queue.length) return;
+  state.firstBatchStarted = true; state.loading = true;
+  if (lang === LANG) renderGlobalSearch();
+  const worker = async () => {
+    while (queue.length) {
+      const job = queue.shift();
+      if (lang !== LANG || !currentSearchCodes(lang).includes(job.code)) continue;
+      if (!retry && job.result) continue;
+      await loadSearchJob(job);
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+  state.loading = false;
+  if (lang === LANG) renderGlobalSearch();
+}
+function searchCoverage(state) {
+  const byCode = state.codes.map(code => {
+    const jobs = state.jobs.filter(job => job.code === code);
+    const complete = jobs.filter(job => job.result && !job.result.partial && !job.result.unlisted).length;
+    const failed = jobs.filter(job => job.result?.partial).length;
+    const unlisted = jobs.filter(job => job.result?.unlisted).length;
+    const unlistedChildren = jobs.reduce((n,job)=>n+(job.result?.unlistedChildren || 0),0);
+    return {code,complete,failed,unlisted,unlistedChildren,total:jobs.length};
+  });
+  return {
+    byCode,complete:byCode.filter(row => row.complete+row.unlisted === row.total).length,
+    pending:state.jobs.some(job => !job.result), partial:byCode.some(row => row.failed),
+    unlisted:byCode.reduce((n,row)=>n+row.unlisted,0),
+    unlistedChildren:byCode.reduce((n,row)=>n+row.unlistedChildren,0),
+    started:state.jobs.some(job => job.result || job.promise),
+    loading:state.loading || state.jobs.some(job => job.promise),
+  };
+}
+let globalSearchRenderQueued = false;
+function queueGlobalSearchRender() {
+  if (globalSearchRenderQueued) return;
+  globalSearchRenderQueued = true;
+  requestAnimationFrame(() => { globalSearchRenderQueued = false; renderGlobalSearch(); });
+}
+function groupSearchVideos(results) {
+  const byKey = new Map();
+  for (const row of results) {
+    const first = byKey.get(row.key);
+    if (!first) byKey.set(row.key, { ...row, variants:[row] });
+    else {
+      if (!first.variants.some(v => v.label === row.label && v.coll === row.coll && v.source === row.source)) first.variants.push(row);
+      if (row.priority > first.priority) { first.coll = row.coll; first.priority = row.priority; } // prefer a section with a match in a selected language
+    }
+  }
+  return [...byKey.values()];
+}
+function searchScore(entry, query) {
+  const src = publicationSearchKey(query);
+  const fields = [entry.label, ...(entry.aliases || [])].map(publicationSearchKey);
+  if (!src) return -1;
+  if (fields.includes(src)) return 3;
+  if (fields.some(f => f.startsWith(src + ' '))) return 2;
+  return fields.some(f => src.split(' ').every(term => f.includes(term))) ? 1 : -1;
+}
+function searchVideoMatch(row,query) {
+  let match = null, rank = -1;
+  for (const variant of row.variants) {
+    const score = searchScore(variant,query);
+    if (score > rank) { match = variant; rank = score; }
+  }
+  return match ? { ...match, coll:match.priority ? match.coll : row.coll, rank } : null;
+}
+function localSearchRows(query) {
+  const rows = [];
+  const citation = parseTypedBibleCitation(query);
+  if (citation.passage) rows.push({ coll:'BIBLE', key:bibleKey(citation.passage.book,citation.passage.chapter,citation.passage.verse), label:bibleLabel(citation.passage), rank:5 });
+  for (const [i, name] of BIBLE_NAMES[LANG].entries()) {
+    const names = [BIBLE_NAMES.es[i], BIBLE_NAMES.en[i]];
+    if (!citation.passage && !citation.nonexistent && searchScore({label:name,aliases:names},query)>=1) rows.push({coll:'BIBLE',key:bibleKey(i+1,1,0),label:bibleLabel({book:i+1,chapter:1,verse:0}),rank:searchScore({label:name,aliases:names},query)});
+  }
+  const track = /^(.+?)\s*#\s*([1-9]\d{0,2})$/.exec(query);
+  for (const [code, tracks, en, es] of PUBS) {
+    const p = {label:pubName(code),aliases:[code,en,es]}, score = searchScore(p, track ? track[1] : query);
+    if (score >= (track ? 3 : 1) && (!track || +track[2] <= tracks.length)) {
+      const position = track ? +track[2] : 1;
+      rows.push({ coll:'PUBS', key:pubKey(code,position), label:tracks.length > 1 ? p.label + ' · ' + t('trackLbl') + ' ' + position : p.label, rank:score });
+    }
+  }
+  return rows;
+}
+function globalSearchRows(query, state) {
+  if (state.videoRevision !== searchDataRevision) {
+    const base = UI_SOURCES[LANG];
+    state.videos = groupSearchVideos(state.jobs.flatMap(job => (job.result?.out || []).map(row => ({...row,
+      priority:state.selected.has(job.code) ? 2 : job.code === base[1] ? 1 : 0,
+      source:base.includes(job.code) ? '' : job.code,
+    }))));
+    state.videoRevision = searchDataRevision;
+  }
+  const video = state.videos;
+  const matches = video.map(row => searchVideoMatch(row,query)).filter(Boolean);
+  return uniqueSearchTargets([...matches,...localSearchRows(query)]).sort((a,b) => b.rank-a.rank || a.label.localeCompare(b.label,LANG) || a.key.localeCompare(b.key));
+}
+function uniqueSearchTargets(rows) {
+  const matches = new Map();
+  for (const item of rows) {
+    const pub = item.coll === 'PUBS' && parsePubKey(item.key);
+    const number = pub && PUB_BY.get(pub.code)[1][pub.track - 1];
+    const key = number ? 'pub-' + pub.code + '_' + number + '_VIDEO' : item.key;
+    const first = matches.get(key);
+    if (!first || first.rank < item.rank) matches.set(key,item);
+  }
+  return [...matches.values()];
+}
+function searchCategoryName(coll) {
+  if (coll === 'BIBLE') return t('searchBible');
+  if (coll === 'PUBS') return t('pubLbl');
+  return collectionsFor().find(([key]) => key === coll)?.[1] || coll;
+}
+function searchOriginLabels(rows) {
+  const groups = new Map(), labels = new Map();
+  for (const item of rows) {
+    const group = item.coll + '|' + publicationSearchKey(item.label);
+    if (!groups.has(group)) groups.set(group,[]);
+    groups.get(group).push(item);
+  }
+  for (const same of groups.values()) {
+    const origins = same.map(item => [searchCategoryName(item.coll),item.source].filter(Boolean).join(' · '));
+    if (same.length === 1) { labels.set(same[0],origins[0]); continue; }
+    const details = same.map(item => [item.year,item.ref].filter(Boolean).join(' · '));
+    for (const [i,item] of same.entries()) {
+      const detail = details[i], unique = detail && details.filter(d => d === detail).length === 1;
+      labels.set(item,[origins[i],detail,!unique && item.key].filter(Boolean).join(' · '));
+    }
+  }
+  return labels;
+}
+function stagedSearchLabel(item) {
+  if (item.coll === 'BIBLE') { const p = parseBibleKey(item.key); if (p) return bibleLabel(p); }
+  if (item.coll === 'PUBS') { const p = parsePubKey(item.key); if (p) return PUB_BY.get(p.code)[1].length > 1 ? pubName(p.code) + ' · ' + t('trackLbl') + ' ' + p.track : pubName(p.code); }
+  return item.label;
+}
+function renderGlobalApply() {
+  const coll = document.getElementById('globColl').value, select = activePublicationSelector();
+  const apply = document.getElementById('globApply'), query = searchField.value.trim();
+  const searchActive = !!query && globalApplySource === 'search';
+  const picked = globalSearchPick;
+  const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && select.value !== globExplicitProgram.key);
+  const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
+  const labels = searchActive ? (picked?.coll === 'BIBLE' ? ['applyTyped','applyTypedAll'] : ['applyResult','applyResultAll']) : query ? ['applyMenus','applyMenusAll'] : ['applyAll','applyAll'];
+  setText(apply,t(labels[0])); apply.setAttribute('aria-label',t(labels[1]));
+  apply.disabled = searchActive ? !picked : missing || !hasTarget;
+  searchMode.hidden = !query;
+  searchPanel.hidden = !(query && showSearchResults);
+  setText(searchPickLabel, picked && searchActive ? stagedSearchLabel(picked) + ' · ' + (picked.lang === LANG ? picked.origin : searchCategoryName(picked.coll)+(picked.variant ? ' · '+picked.key : '')) : '');
+  setText(searchToggle,t(searchActive ? 'useCitationMenus' : 'useSearchResult'));
+  setText(document.getElementById('globSelectionNote'),!searchActive && missing && globProgramMissing ? t('globSelectionMissing') : '');
+}
+function renderGlobalSearch() {
+  renderGlobalApply();
+  const q = searchField.value.trim(), state = getSearchCatalog(LANG);
+  const submit = document.getElementById('globalSearchSubmit');
+  setText(submit,t('searchAction')); submit.disabled = !q;
+  if (searchPanel.hidden) { lastSearchMatches = []; searchRenderKey = ''; return; }
+  const coverage = searchCoverage(state), ref = parseTypedBibleCitation(q);
+  const statusKind = coverage.loading ? 'searchLoading' : !coverage.started ? 'searchPrompt' : coverage.pending ? 'searchPending' : '';
+  const stamp = JSON.stringify([LANG,q,state.signature,searchDataRevision,statusKind,coverage.partial]);
+  if (stamp === searchRenderKey || searchResults.contains(document.activeElement)) return;
+  searchRenderKey = stamp;
+  lastSearchMatches = globalSearchRows(q,state);
+  const n = lastSearchMatches.length, message = n ? t('searchCount')(n) : coverage.started && !coverage.loading && !coverage.pending && !coverage.partial ? t('searchNone') : '';
+  setText(searchStatus,[message,statusKind && t(statusKind),coverage.partial && t('searchPartial'),coverage.unlisted>0 && t('searchUnlisted')(coverage.unlisted),coverage.unlistedChildren>0 && t('searchUnlistedChildren')(coverage.unlistedChildren),ref.nonexistent && t('citationMissing')].filter(Boolean).join(' · '));
+  const coverageDetails = document.getElementById('globalSearchCoverage');
+  coverageDetails.hidden = !coverage.started && !coverage.loading;
+  setText(document.getElementById('globalSearchCoverageSummary'),t('searchCoverage')(coverage.byCode.reduce((n,row)=>n+row.complete,0),state.jobs.length,coverage.complete,state.codes.length));
+  setText(document.getElementById('globalSearchCoverageList'),coverage.byCode.map(({code,complete,failed,unlisted,total}) => (code === 'S' ? 'ES' : code === 'E' ? 'EN' : code) + ' ' + complete + '/' + total + (failed ? ' ('+t('searchFailedSections')(failed)+')' : '') + (unlisted ? ' ('+t('searchUnlistedShort')(unlisted)+')' : '')).join(' · '));
+  searchResults.replaceChildren();
+  const originLabels = searchOriginLabels(lastSearchMatches);
+  for (const result of lastSearchMatches.slice(0,24)) {
+    const li = document.createElement('li'), button = document.createElement('button'), origin = document.createElement('small');
+    button.type = 'button'; button.textContent = result.label; origin.textContent = originLabels.get(result);
+    button.append(origin); button.addEventListener('click',() => stageGlobalSearch(result,originLabels.get(result)));
+    li.append(button); searchResults.append(li);
+  }
+  document.getElementById('globalSearchRetry').hidden = coverage.loading || !coverage.partial;
+  document.getElementById('globalSearchMore').hidden = coverage.loading || !coverage.started || !coverage.pending;
+  setText(document.getElementById('globalSearchMore'),t('searchMore'));
+  setText(document.getElementById('globalSearchRetry'),t('searchRetry'));
+  setText(document.getElementById('globalSearchLimit'),n>24 ? t('searchLimit') : '');
+}
+function stageGlobalSearch(result,origin) {
+  globalSearchPick = { coll:result.coll, key:result.key, label:result.label, origin, lang:LANG, variant:origin !== searchCategoryName(result.coll) };
+  globalApplySource = 'search'; showSearchResults = false; searchRenderKey = '';
+  renderGlobalSearch(); document.getElementById('globApply').focus();
+}
+function clearGlobalSearch() {
+  searchField.value = ''; fullTextSearchLink.href = librarySearchUrl(LANG); globalSearchPick = null; showSearchResults = false; searchRenderKey = '';
+  useGlobalMenus(); renderGlobalSearch();
+}
+searchField.addEventListener('input', () => {
+  fullTextSearchLink.href = librarySearchUrl(LANG);
+  const q = searchField.value.trim(); globalSearchPick = null; showSearchResults = !!q;
+  globalApplySource = q ? 'search' : 'menus'; searchRenderKey = ''; renderGlobalSearch();
+});
+searchToggle.addEventListener('click', () => {
+  globalApplySource = globalApplySource === 'search' ? 'menus' : 'search';
+  showSearchResults = globalApplySource === 'search' && !globalSearchPick;
+  searchRenderKey = ''; renderGlobalSearch();
+});
+const submitGlobalSearch = () => {
+  if (!searchField.value.trim()) return;
+  globalSearchPick = null; showSearchResults = true; globalApplySource = 'search'; searchRenderKey = '';
+  renderGlobalSearch(); void loadSearchCatalog(LANG);
+};
+document.getElementById('globalSearchSubmit').addEventListener('click',submitGlobalSearch);
+document.getElementById('globalSearchRetry').addEventListener('click',() => { searchField.focus(); void loadSearchCatalog(LANG,true); });
+document.getElementById('globalSearchMore').addEventListener('click',() => { searchField.focus(); submitGlobalSearch(); });
+searchResults.addEventListener('focusout',() => setTimeout(renderGlobalSearch,0));
+document.getElementById('globalSearchWrap').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && showSearchResults) {
+    e.preventDefault(); showSearchResults = false; searchRenderKey = '';
+    renderGlobalSearch(); searchField.focus();
+  } else if (e.target === searchField && e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault(); submitGlobalSearch();
+  } else if (e.target === searchField && e.key === 'ArrowDown' && !searchPanel.hidden && lastSearchMatches.length) {
+    e.preventDefault(); searchResults.querySelector('button')?.focus();
+  }
+});
 document.getElementById('globProg').addEventListener('change', e => {
   useGlobalMenus();
   if (e.target.value) {
     globExplicitProgram = { coll: document.getElementById('globColl').value, key: e.target.value };
     globProgramMissing = false;
   }
-  renderPublicationSearch();
+  renderGlobalApply();
 });
-globSearchWrap.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && globSearch.value) {
-    e.preventDefault(); globSearch.value = ''; renderPublicationSearch(); globSearch.focus();
-  } else if (e.target === globSearch && e.key === 'Enter' && publicationSearchMatches.length === 1) {
-    e.preventDefault(); selectPublicationSearchMatch(activePublicationSelector(), publicationSearchMatches[0].value);
-  }
-});
-// Observe only the two existing selectors. Search never fetches a collection or calls the media APIs.
-const publicationOptionsObserver = new MutationObserver(renderPublicationSearch);
+const publicationOptionsObserver = new MutationObserver(renderGlobalApply);
 for (const id of ['globProg', 'gPub']) publicationOptionsObserver.observe(document.getElementById(id), {
-  attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true
+  attributes:true, attributeFilter:['hidden'], childList:true, subtree:true, characterData:true
 });
 let bibleUiLang = '', gvReq = 0, biblePickerEdited = false, verseSources = '';
 function bibleLanguageCodes() {
@@ -1883,12 +2134,12 @@ async function buildGlobalBible() {
   gb.value = String(p.book);
   gb.setAttribute('aria-label', t('bookLbl')); gc.setAttribute('aria-label', t('chapLbl')); gv.setAttribute('aria-label', t('verseLbl'));
   const markers = fillGlobalChapters(p.chapter, p.verse);
-  renderPublicationSearch();
+  renderGlobalApply();
   await markers;
 }
-document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); fillGlobalChapters(1); renderPublicationSearch(); });
-document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); fillGlobalVerses(0); renderPublicationSearch(); });
-document.getElementById('gVerse').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); renderPublicationSearch(); });
+document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); fillGlobalChapters(1); renderGlobalApply(); });
+document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); fillGlobalVerses(0); renderGlobalApply(); });
+document.getElementById('gVerse').addEventListener('change', () => { biblePickerEdited = true; useGlobalMenus(); renderGlobalApply(); });
 let globTouched = false; // the user changed the "For all" section by hand
 // Which section "For all" shows: the mosaic selection until the user picks one, then what the user picked; else the first tile's section.
 function pickGlobalColl(keys, sel, firstColl, prevColl, touched) {
@@ -1915,28 +2166,42 @@ function refreshGlobalPicker(force, keepSection = false) {
 }
 document.getElementById('globColl').addEventListener('change', () => {
   globTouched = true; globExplicitProgram = null; globProgramMissing = false;
-  globSearch.value = ''; useGlobalMenus(); renderPublicationSearch(); refreshGlobalPrograms('');
+  useGlobalMenus(); renderGlobalSearch(); refreshGlobalPrograms('');
 });
+function librarySearchUrl(lang, text = '') {
+  const url = new URL(lang === 'es' ? 'https://wol.jw.org/es/wol/s/r4/lp-s' : 'https://wol.jw.org/en/wol/s/r1/lp-e');
+  url.searchParams.set('q',text.trim());
+  return url.href;
+}
+const fullTextSearchLink = document.getElementById('globalTextSearch');
+const openLibrarySearch = e => {
+  if (e.type === 'click' || e.button === 1) fullTextSearchLink.href = librarySearchUrl(LANG,searchField.value);
+};
+fullTextSearchLink.addEventListener('click',openLibrarySearch);
+fullTextSearchLink.addEventListener('auxclick',openLibrarySearch);
 let selectionGen = 0;
 document.getElementById('globApply').addEventListener('click', async () => {
   if (document.getElementById('globApply').disabled) return;
-  const draft = typedBibleDraft();
-  const typed = useTypedBibleDraft(draft);
-  if (typed && !draft.passage) return;
-  const coll = typed ? 'BIBLE' : document.getElementById('globColl').value;
+  const startedInsideChange = globalChange.contains(document.activeElement);
+  const searching = !!searchField.value.trim() && globalApplySource === 'search';
+  if (searching && !globalSearchPick) return;
+  const chosen = searching ? globalSearchPick : null;
+  const coll = chosen?.coll || document.getElementById('globColl').value;
   const isBible = coll === 'BIBLE', isPubs = coll === 'PUBS';
-  const p = (typed && draft.passage) || {book:+document.getElementById('gBook').value, chapter:+document.getElementById('gChap').value, verse:+document.getElementById('gVerse').value || 0};
-  const nk = isBible ? bibleKey(p.book, p.chapter, p.verse)
+  const p = {book:+document.getElementById('gBook').value, chapter:+document.getElementById('gChap').value, verse:+document.getElementById('gVerse').value || 0};
+  const nk = chosen?.key || (isBible ? bibleKey(p.book, p.chapter, p.verse)
     : isPubs ? pubKey(document.getElementById('gPub').value, +document.getElementById('gTrack').value || 1)
-    : document.getElementById('globProg').value;
+    : document.getElementById('globProg').value);
   if (!nk) return;
   SEL = { coll, key: nk };
-  if (typed) {
-    biblePickerEdited = true; clearTypedCitation();
-    document.getElementById('globColl').value = 'BIBLE';
-    globTouched = true; globExplicitProgram = null; globProgramMissing = false;
-    bibleUiLang = ''; // rebuild from the exact reference just applied
-    void refreshGlobalPrograms('');
+  if (chosen) {
+    clearGlobalSearch();
+    document.getElementById('globColl').value = coll;
+    globTouched = true; globProgramMissing = false;
+    globExplicitProgram = isBible || isPubs ? null : {coll,key:nk};
+    if (isBible) { biblePickerEdited = true; bibleUiLang = ''; }
+    if (isPubs) pubsUiLang = '';
+    void refreshGlobalPrograms(nk);
   }
   updatePendingSelection(coll, nk); saveState();
   const gen = ++selectionGen;
@@ -1968,9 +2233,10 @@ document.getElementById('globApply').addEventListener('click', async () => {
   await Promise.all(workers);
   if (appliesNow()) {
     document.getElementById('applyFeedback').textContent = t('applyDone');
-    const hadFocus = globalChange.contains(document.activeElement);
+    const active = document.activeElement;
+    const returnFocus = globalChange.contains(active) || (startedInsideChange && active === document.body);
     setPanel(changeToggle, globalChange, false);
-    if (hadFocus) changeToggle.focus();
+    if (returnFocus) changeToggle.focus();
   }
 });
 
@@ -2307,11 +2573,11 @@ function applyI18n() {
   document.getElementById('addAll').textContent = t('addAll');
   document.getElementById('globColl').setAttribute('aria-label', t('globCollLbl'));
   document.getElementById('globProg').setAttribute('aria-label', t('globProgLbl'));
-  document.getElementById('gCitationLabel').textContent = t('citationLabel');
-  gCitation.placeholder = t('citationExample');
-  globSearch.placeholder = t('globSearchPh');
-  globSearch.setAttribute('aria-label', t('globSearchPh'));
-  renderPublicationSearch();
+  setText(document.getElementById('globalSearchLabel'),t('searchLabel'));
+  setText(document.getElementById('globalSearchHelpText'),t('searchHelp'));
+  fullTextSearchLink.href = librarySearchUrl(LANG);
+  setText(fullTextSearchLink,t('searchTextLink')); searchField.placeholder = t('searchExample');
+  renderGlobalSearch();
   document.getElementById('addSearch').setAttribute('aria-label', t('searchPh'));
   document.getElementById('addList').setAttribute('aria-label', t('langListLbl'));
   document.getElementById('langES').setAttribute('aria-label', t('langEsTip'));
@@ -2426,7 +2692,7 @@ const changeToggle = document.getElementById('changeToggle'), moreToggle = docum
 const globalChange = document.getElementById('globalChange'), advancedControls = document.getElementById('advancedControls');
 changeToggle.addEventListener('click', () => {
   const open = globalChange.hidden; setPanel(changeToggle, globalChange, open); setPanel(moreToggle, advancedControls, false);
-  if (open) document.getElementById('globColl').focus();
+  if (open) searchField.focus();
 });
 moreToggle.addEventListener('click', () => {
   const open = advancedControls.hidden; setPanel(moreToggle, advancedControls, open); setPanel(changeToggle, globalChange, false);
@@ -2520,7 +2786,7 @@ async function restoreMosaic(shared, replace = false, named = false) {
   SEL = sanitizeSel(state.sel);
   if (shared && SEL.key) SEL.key = normKey({ naturalKey: SEL.key }); // old links may include a language-specific suffix
   bibleUiLang = ''; pubsUiLang = ''; biblePickerEdited = false; gvReq++; gtReq++; globProgReq++;
-  globTouched = false; globExplicitProgram = null; globProgramMissing = false; globSearch.value = ''; clearTypedCitation();
+  globTouched = false; globExplicitProgram = null; globProgramMissing = false; clearGlobalSearch();
   document.getElementById('globColl').value = '';
   document.getElementById('globProg').replaceChildren();
   setAddPanel(false);
