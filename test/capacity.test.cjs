@@ -119,7 +119,7 @@ test('remove-all button exists, translated and guarded',()=>{
   const h=script.match(/getElementById\('rmAll'\)\.addEventListener\('click'[\s\S]*?\n\}\);/)[0];
   assert.match(h,/confirm\(t\('confirmRmAll'\)\)/,'asks first');
   assert.match(h,/if \(!tiles\.size && !addingAll\) return/,'no-op when empty and nothing is being added');
-  const r=script.match(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/)[0];
+  const r=script.match(/function clearTiles\(\) \{[\s\S]*?\n}\n/)[0];
   assert.match(r,/tiles\.clear\(\)/,'clears every tile');
   assert.match(r,/x\.video\.pause\(\)/,'stops playback explicitly');
   assert.doesNotMatch(h,/location\.reload/,'never reloads the page');

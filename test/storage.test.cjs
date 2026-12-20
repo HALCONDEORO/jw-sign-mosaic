@@ -9,12 +9,13 @@ function context(storage, blockedGetter = false) {
   const ctx = vm.createContext({});
   if (blockedGetter) Object.defineProperty(ctx, 'localStorage', { get() { throw new Error('SecurityError'); } });
   else ctx.localStorage = storage;
-  vm.runInContext(['readStored', 'writeStored', 'loadState', 'saveState', 'clampVolume', 'setMasterVolume'].map(grab).join('\n') + `
+  vm.runInContext(['readStored', 'writeStored', 'loadState', 'snapshotLanguages', 'saveState', 'clampVolume', 'setMasterVolume'].map(grab).join('\n') + `
     const LS_KEY = 'jwSignMosaic.v2';
     const DEFAULT_CODES = ['LSE', 'ASL'];
     const VOL_KEY = 'jwSignMosaic.vol';
     let SEL = { coll: 'VODStudio', key: 'pub-test' };
     let mainCode = '';
+    let sharedView = false;
     const video = { volume: 1 };
     const tiles = new Map([['LSE', {code:'LSE', coll:'VODStudio', prog:'pub-test', video}]]);
     const pendingRestore = new Map();
@@ -84,4 +85,16 @@ test('language changes update the live UI even when persistence fails', () => {
   ctx.setLang('en');
   assert.equal(vm.runInContext('LANG', ctx), 'en');
   assert.equal(vm.runInContext('translated', ctx), true);
+});
+
+test('shared visits do not overwrite the local mosaic until explicitly saved',()=>{
+  const store=new Map();const ctx=context({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)});
+  ctx.saveState();const original=store.get('jwSignMosaic.v2');
+  vm.runInContext(`sharedView=true;tiles.clear();tiles.set('ASL',{code:'ASL',coll:'BIBLE',prog:'bible_19_23_2'});SEL={coll:'BIBLE',key:'bible_19_23_2'};`,ctx);
+  assert.equal(ctx.saveState(),false);assert.equal(store.get('jwSignMosaic.v2'),original);
+  assert.equal(ctx.saveState(true),true);assert.equal(ctx.loadState().langs[0].code,'ASL');assert.equal(ctx.loadState().sel.key,'bible_19_23_2');
+});
+test('an intentionally empty mosaic stays empty on the next load',()=>{
+  const store=new Map(); const ctx=context({getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)});
+  vm.runInContext('tiles.clear();saveState();',ctx);assert.equal(ctx.loadState().langs.length,0);
 });
