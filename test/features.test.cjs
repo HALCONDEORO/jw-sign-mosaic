@@ -305,7 +305,7 @@ test('sync that skips every tile starts none of them',async()=>{
 function tileWorld(handler){
   const el=()=>({children:[],style:{},dataset:{},selectedIndex:0,textContent:'',title:'',value:'',
     classList:{_s:new Set(),add(x){this._s.add(x)},remove(x){this._s.delete(x)},contains(x){return this._s.has(x)},toggle(x,f){f?this._s.add(x):this._s.delete(x)}},
-    appendChild(c){this.children.push(c)},set innerHTML(v){this.children=[]},get innerHTML(){return ''}});
+    appendChild(c){this.children.push(c)},replaceChildren(){this.children=[]},set innerHTML(v){this.children=[]},get innerHTML(){return ''}});
   const retryBtn=el();
   const c=vm.createContext({clearTimeout,setTimeout,Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:'en',tiles:new Map(),fetchJSON:async u=>handler(u),
     document:{createElement:()=>el(),getElementById:()=>retryBtn},
@@ -314,9 +314,9 @@ function tileWorld(handler){
     grab(/function pickRes\([\s\S]*?\n}/),grab(/function fileOptions\([\s\S]*?\n}/),'let qualityPref = 240;',
     grab(/function setStatus\([\s\S]*?\n}/),grab(/function statusFailed\([^\n]*/),grab(/function isFailed\([^\n]*/),grab(/function updateRetryUI\([\s\S]*?\n}/),
     grab(/function markUnavailable\([\s\S]*?\n}/),grab(/function holdIndeterminate\([\s\S]*?\n}/),grab(/function cancelRetry\([^\n]*\n/),grab(/async function loadTileProgram\([\s\S]*?\n}/),
-    grab(/async function fillPrograms\([\s\S]*?\n}\n/),grab(/async function retryEntry\([\s\S]*?\n}/)].join('\n'),c);
+    grab(/function setTileCollection\([\s\S]*?\n}\n/),grab(/async function fillPrograms\([\s\S]*?\n}\n/),grab(/async function retryEntry\([\s\S]*?\n}/)].join('\n'),c);
   const video=new FV({src:''});video.removeAttribute=function(){this.src=''};video.load=function(){};
-  const entry={code:'LSE',coll:'VODStudio',prog:'pub-x_LSE_1_VIDEO',video,tile:el(),sel:el(),status:el(),items:[],note:{textContent:''},armWatchdog(){},resetRetry(){}};
+  const entry={code:'LSE',coll:'VODStudio',prog:'pub-x_LSE_1_VIDEO',video,tile:el(),sel:el(),selColl:el(),status:el(),items:[],note:{textContent:''},armWatchdog(){},resetRetry(){}};
   c.tiles.set('LSE',entry);
   return {c,entry,video};
 }
@@ -335,6 +335,28 @@ test('shared publication in a failed subcategory: held as incomplete, Retry reso
   subOk=true;await w.c.retryEntry(e);
   assert.equal(e.partial,false);assert.equal(e.prog,'pub-x_LSE_1_VIDEO');assert.equal(e.video.src,'https://cdn/pub-x_LSE_1_VIDEO_r240P.mp4');
   assert.equal(e.tile.classList.contains('novideo'),false,'novideo cleared');assert.equal(w.c.isFailed(e),false);
+});
+test('a stale collection response cannot relabel or replace the latest tile selection',async()=>{
+  let finish;const delay=new Promise(resolve=>finish=resolve);
+  const w=tileWorld(url=>url.includes('/VODMusicVideos')?delay:{category:{media:[media('current_LSE_1_VIDEO')]}});
+  const e=w.entry;e.video.src='older.mp4';w.c.setTileCollection(e,'VODMusicVideos');
+  assert.equal(e.video.src,'','old content clears before the new label is shown');
+  const stale=w.c.fillPrograms(e,'');
+  w.c.setTileCollection(e,'VODStudio');await w.c.fillPrograms(e,'',false);
+  assert.equal(e.video.src,'https://cdn/current_LSE_1_VIDEO_r240P.mp4');
+  finish({category:{media:[media('late_LSE_1_VIDEO')]}});await stale;
+  assert.equal(e.video.src,'https://cdn/current_LSE_1_VIDEO_r240P.mp4');assert.equal(e.coll,'VODStudio');
+  assert.equal(e.items[0].naturalKey,'current_LSE_1_VIDEO');
+});
+test('retry requests a failed catalogue, but a known file failure retries only the same video',async()=>{
+  let outage=true,requests=0,loads=0;
+  const w=tileWorld(()=>{requests++;if(outage)throw Error('catalogue offline');return {category:{media:[media('chosen_LSE_1_VIDEO')]}};});
+  const e=w.entry;e.video.load=()=>{loads++};e.video.src='wrong-old.mp4';w.c.setTileCollection(e,'VODMusicVideos','chosen_1_VIDEO');
+  await w.c.fillPrograms(e,'chosen_1_VIDEO',true);
+  assert.equal(e.catalogueFailed,true);assert.equal(e.video.src,'');assert.equal(e.want,'chosen_1_VIDEO');
+  const first=requests;outage=false;await w.c.retryEntry(e);assert(requests>first);assert.equal(e.video.src,'https://cdn/chosen_LSE_1_VIDEO_r240P.mp4');assert.equal(e.catalogueFailed,false);
+  const fetched=requests,loaded=loads;w.c.setStatus(e,'failMsg',undefined,true);await w.c.retryEntry(e);
+  assert.equal(requests,fetched);assert.equal(loads,loaded+1);assert.equal(e.video.src,'https://cdn/chosen_LSE_1_VIDEO_r240P.mp4');
 });
 test('complete list without the publication is a definitive "not available"',async()=>{
   const w=tileWorld(()=>({category:{media:[media('other_LSE_1_VIDEO')]}}));
@@ -389,8 +411,23 @@ test('new tiles take the mosaic selection strictly; selection set by tile choice
   const a=grab(/async function addTile\([\s\S]*?\n}\n/);
   assert.match(a,/if \(SEL\.key\) \{[\s\S]*?inheritProg = SEL\.key;/);
   assert.match(script,/if \(it\) SEL = \{ coll: entry\.coll, key: normKey\(it\) \}/);
-  assert.match(script,/if \(nk\) SEL = \{ coll, key: nk \}/);
+  assert.match(script,/if \(!nk\) return;\s*SEL = \{ coll, key: nk \}/);
   assert.match(grab(/function saveState\([\s\S]*?\n}/),/JSON\.stringify\(\{ langs, sel: SEL, main: mainCode \}\)/);
+});
+test('an intermediate restore save keeps previously selected languages not yet mounted',()=>{
+  const pending=new Map([['ASL',{code:'ASL',coll:'BIBLE',prog:'bible_19_23_2'}],['LSM',{code:'LSM',coll:'BIBLE',prog:'bible_19_23_2'}]]);
+  let saved;const c=vm.createContext({tiles:new Map([['ISL',{code:'ISL',coll:'BIBLE',prog:'bible_19_23_2'}]]),pendingRestore:pending,LS_KEY:'test',SEL:{coll:'BIBLE',key:'bible_19_23_2'},mainCode:'',writeStored(key,value){saved=JSON.parse(value)}});
+  vm.runInContext(grab(/function saveState\([\s\S]*?\n}\n/),c);c.saveState();
+  assert.deepEqual(saved.langs.map(x=>x.code),['ISL','ASL','LSM']);assert.equal(saved.langs[1].prog,'bible_19_23_2');
+});
+test('Apply replaces the queued restoration target before unmounted languages start loading',()=>{
+  const first={code:'ISL',want:'bible_19_23_2'}, second={code:'ASL',prog:'old',coll:'VODStudio'}, third={code:'LSM',coll:'BIBLE',prog:'bible_19_23_2'};
+  const pendingRestore=new Map([['ASL',second],['LSM',third]]),c=vm.createContext({pendingRestore});
+  vm.runInContext(grab(/function updatePendingSelection\([\s\S]*?\n}\n/),c);c.updatePendingSelection('BIBLE','bible_19_23_3');
+  assert.equal(first.want,'bible_19_23_2','mounted tiles are handled by the existing Apply worker');
+  assert.deepEqual(JSON.parse(JSON.stringify([...pendingRestore.values()])),['ASL','LSM'].map(code=>({code,prog:'',coll:'BIBLE',want:'bible_19_23_3'})));
+  assert.match(script,/updatePendingSelection\(coll, nk\); saveState\(\)/);
+  assert.match(script,/const l = pendingRestore\.get\(code\);[\s\S]{0,220}await addTile/);
 });
 test('sanitizeSel rejects junk',()=>{
   const c=vm.createContext({});vm.runInContext(grab(/function sanitizeSel\([\s\S]*?\n}/),c);
@@ -500,7 +537,7 @@ test('Remove all: stops a running Add-all loop and a restore, and a late list lo
   assert.match(script,/if \(tiles\.get\(entry\.code\) !== entry\) return;/);
   const mk=()=>({paused:false,pause(){this.paused=true},removeAttribute(){},load(){}});
   const removed=[];
-  const c=vm.createContext({tiles:new Map(),clearTimeout,Promise,setTimeout,Array,
+  const c=vm.createContext({tiles:new Map(),pendingRestore:new Map(),selectionGen:0,clearTimeout,Promise,setTimeout,Array,
     updateRetryUI(){},updateCounter(){},saveState(){},refreshGlobalPicker(){},renderAddList(){},cancelSync(){c.cancelled=true},cancelled:false});
   vm.runInContext('let mosaicGen = 0; let stopAddingAll = false; let audible = {}; let mainCode = "L1"; const grid = {classList:{remove(){}}};'+grab(/function cancelRetry\([^\n]*\n/)+grab(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/),c);
   const vids=[mk(),mk(),mk()];
@@ -646,7 +683,7 @@ test('Play all on a Bible passage starts each tile at its own verse; other video
 test('Bible wiring: collection, global selects, apply, share link, per-tile seek',()=>{
   assert.match(script,/\['BIBLE', t\('bibleColl'\)\]/);
   assert.match(script,/if \(entry\.coll === 'BIBLE'\) return fillBible\(entry, keepProg, listOnly\)/);
-  assert.match(script,/if \(isBible\) \{ x\.coll = coll; x\.prog = ''; x\.want = ''; x\.shouldPlay = false; await fillBible\(x, nk\); return; \}/);
+  assert.match(script,/if \(isBible\) \{[^\n]*await fillBible\(x, nk\); return; \}/);
   assert.match(script,/loadedmetadata', \(\) => \{[^\n]*\n[^\n]*checkReady[^\n]*\n\s*if \(entry\.swapPos != null\)/);
   assert.match(script,/else if \(entry\.startAt > 0 && Number\.isFinite\(video\.duration\)/);
   assert.match(script,/const targetOf = s =>/);
@@ -791,7 +828,7 @@ test('verse loop wiring: events call the handlers, chosen verse sets loop, a new
   assert.match(script,/loop: !!\(p\.verse && Number\.isFinite\(start\)\)/);
   assert.match(script,/entry\.loop = !!\(item\.bibleSrc && item\.loop\)/);
   assert.match(script,/setInterval\(\(\) => \{ for \(const x of tiles\.values\(\)\) loopVerse\(x\)/);
-  assert.equal((script.match(/entry\.loop = false/g)||[]).length,2,'a new source always resets the loop');
+  assert.equal((script.match(/entry\.loop = false/g)||[]).length,3,'a new source or a new collection resets the loop');
   assert.match(script,/pauseAll'\)\.addEventListener\('click', \(\) => \{[^\n]*x\.shouldPlay = false/);
 });
 
@@ -901,7 +938,7 @@ test('Publication tile: asking for a new publication stops the old video at once
 test('Publications wiring: section, selection, apply, restore and strict statics',()=>{
   assert.match(script,/\['PUBS', t\('pubsColl'\)\]/);
   assert.match(script,/if \(entry\.coll === 'PUBS'\) return fillPub\(entry, keepProg, listOnly\)/);
-  assert.match(script,/if \(isPubs\) \{ x\.coll = coll; x\.prog = ''; x\.want = ''; x\.shouldPlay = false; await fillPub\(x, nk\); return; \}/);
+  assert.match(script,/if \(isPubs\) \{[^\n]*await fillPub\(x, nk\); return; \}/);
   assert.match(script,/if \(gc\.value === 'PUBS'\) \{ await buildGlobalPubs\(\); return; \}/);
   const fp=grab(/async function fillPub\([\s\S]*?\n}\n/);
   assert.doesNotMatch(fp,/\.play\(\)/,'a publication never autoplays');
@@ -1118,7 +1155,7 @@ test('quality selector: element, options, persistence and live swap are wired',(
   const fj=grab(/async function fetchJSON\([\s\S]*?\n}/);
   assert.match(fj,/AbortController/);assert.match(fj,/setTimeout\(\(\) => ctrl\.abort\(\), timeoutMs\)/);assert.match(fj,/clearTimeout\(timer\)/,'network calls are bounded');
   const fp=grab(/async function fillPrograms\([\s\S]*?\n}\n/);
-  assert.match(fp,/cachedListing\(code, entry\.coll\)/,'tile selector shows the saved listing while the network answers');
+  assert.match(fp,/cachedListing\(code, coll\)/,'tile selector shows the saved listing while the network answers');
   assert.match(script,/cachedListing\(first\.code, gc\.value\)/,'global picker shows the saved listing while the network answers');
 });
 test('applyQuality keeps position and real playback state; rapid swaps keep the pending position',()=>{

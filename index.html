@@ -323,6 +323,7 @@ function collectionsFor() { return [
 ]; }
 const grid = document.getElementById('grid');
 const tiles = new Map(); // code -> entry
+const pendingRestore = new Map(); // saved/shared tiles that have not been mounted yet
 let ALL_SIGN_LANGS = [];
 
 // The publication the user chose for the whole mosaic. New tiles use it strictly, so a tile never falls back to "the first video".
@@ -345,7 +346,11 @@ function loadState() {
 function saveState() {
   // want = the publication a tile was asked for but could not show; without it a reload would load the first video
   const langs = [...tiles.values()].map(x => ({ code: x.code, coll: x.coll, prog: x.prog, want: x.want || '' }));
+  for (const [code, descriptor] of pendingRestore) if (!tiles.has(code)) langs.push(descriptor);
   writeStored(LS_KEY, JSON.stringify({ langs, sel: SEL, main: mainCode }));
+}
+function updatePendingSelection(coll, key) {
+  for (const [code, descriptor] of pendingRestore) pendingRestore.set(code, { ...descriptor, coll, prog: '', want: key });
 }
 function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); }
 function tileGroup(x) { // available, pending discovery, retriable error, confirmed no video
@@ -407,6 +412,13 @@ function scheduleRetry(x, ms) { // one automatic reload of a failed source; drop
 }
 async function retryEntry(x) {
   if (tiles.get(x.code) !== x) return; // removed while queued
+  if (x.catalogueFailed) { // a failed list is not a failed media file
+    setStatus(x, 'loading');
+    const key = x.want || x.prog;
+    if (x.bulkManaged) deferBulkEntry(x, x.coll, key, true);
+    else await fillPrograms(x, key, !!key);
+    return;
+  }
   const failedVideo = statusFailed(x);
   if (x.partial && (!failedVideo || x.video.src)) await fillPrograms(x, x.prog, false, false, true); // incomplete list: refetch it without touching the playing video
   if (!failedVideo) return;
@@ -895,7 +907,7 @@ async function loadTileProgram(entry, item) {
   entry.swapPos = null; entry.resumeAfterSwap = false; // a quality-swap callback from the old program must never seek or resume the new one
   entry.prog = item ? item.naturalKey : '';
   entry.fileOptions = item ? (item.fileOptions || (item.media ? fileOptions(item.media) : null)) : null;
-  entry.shouldPlay = false; entry.loopPrev = undefined; // a new source starts paused and cannot inherit the old verse sample
+  entry.shouldPlay = false; entry.loopPrev = undefined; entry.catalogueFailed = false; // a newly chosen source starts paused
   if (item) entry.want = '';
   tile.classList.remove('indet', 'verse-format-pending');
   if (entry.nomsg) entry.nomsg.textContent = t('naText');
@@ -1138,12 +1150,25 @@ async function fillPub(entry, key, listOnly) {
   await loadTileProgram(entry, item);
 }
 
+function setTileCollection(entry, coll, key = '') {
+  entry.listReq = (entry.listReq || 0) + 1;
+  entry.coll = coll; entry.selColl.value = coll;
+  entry.prog = ''; entry.want = key; entry.items = []; entry.partial = false; entry.catalogueFailed = false;
+  entry.shouldPlay = false; entry.resumeAfterSwap = false; entry.swapPos = null; entry.fileOptions = null;
+  entry.loop = false; entry.startAt = undefined; entry.endAt = undefined; entry.loopPrev = undefined;
+  entry.sel.replaceChildren(); entry.sel.title = ''; entry.note.textContent = '';
+  entry.tile.classList.remove('indet', 'novideo', 'verse-format-pending');
+  cancelRetry(entry); entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load();
+  setStatus(entry, 'loading'); saveState();
+}
 async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly, current) {
   if (entry.coll === 'BIBLE') return fillBible(entry, keepProg, listOnly);
   if (entry.coll === 'PUBS') return fillPub(entry, keepProg, listOnly);
-  const { code, sel } = entry;
+  const { code, sel, coll } = entry;
+  const req = entry.listReq = (entry.listReq || 0) + 1;
+  const isCurrent = () => tiles.get(code) === entry && entry.coll === coll && entry.listReq === req && (!current || current());
   const lang0 = LANG;
-  const pre0 = cachedListing(code, entry.coll); // the saved listing fills the selector at once; the live list replaces it below
+  const pre0 = cachedListing(code, coll); // the saved listing fills the selector at once; the live list replaces it below
   const prog0 = entry.prog;
   if (pre0) {
     entry.cachedListTs = pre0.cachedTs;
@@ -1152,9 +1177,10 @@ async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly, curren
     for (const it of pre0) { const o = document.createElement('option'); o.value = it.naturalKey; o.textContent = localTitle(it, null); sel.appendChild(o); }
     sel.value = entry.prog || '';
   }
-  let [items, tm] = await Promise.all([fetchCollection(code, entry.coll, current), uiTitles(entry.coll)]);
-  if (lang0 !== LANG) tm = await uiTitles(entry.coll); // the interface language changed while loading
-  if (current && !current()) return; // a superseded catalogue job must not repaint or assign an old source
+  let [items, tm] = await Promise.all([fetchCollection(code, coll, isCurrent), uiTitles(coll)]);
+  if (!isCurrent()) return;
+  if (lang0 !== LANG) tm = await uiTitles(coll); // the interface language changed while loading
+  if (!isCurrent()) return; // a superseded request may never repaint or assign a source
   entry.cachedListTs = items.cachedTs || 0;
   if (items.failed && listOnly) return; // keep the old list when a refresh fails
   sel.innerHTML = '';
@@ -1163,6 +1189,7 @@ async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly, curren
   sel.classList.toggle('partial', entry.partial);
   sel.title = entry.partial ? t('partialTip') : '';
   updateRetryUI();
+  if (!listOnly) entry.catalogueFailed = !!items.failed;
   if (items.failed) { setStatus(entry, 'loadErr', 'network', true); return; }
   const groups = new Map();
   for (const it of items) { // no truncation: the meeting songbook has 163 videos
@@ -1290,7 +1317,8 @@ async function addTile(lang) {
 
   selColl.addEventListener('change', async () => {
     if (entry.bulkManaged) { deferBulkEntry(entry, selColl.value, '', true); return; }
-    entry.coll = selColl.value; entry.prog = ''; await fillPrograms(entry, '');
+    setTileCollection(entry, selColl.value);
+    await fillPrograms(entry, '');
   });
   sel.addEventListener('change', async () => {
     const it = entry.items.find(x => x.naturalKey === sel.value);
@@ -1441,7 +1469,9 @@ function renderPublicationSearch() {
   const apply = document.getElementById('globApply');
   const explicit = globExplicitProgram && globExplicitProgram.coll === document.getElementById('globColl').value;
   const missing = !!(explicit && select && select.id === 'globProg' && select.value !== globExplicitProgram.key);
-  apply.disabled = searching || missing; // a live refresh must not silently apply a different video
+  const coll = document.getElementById('globColl').value;
+  const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
+  apply.disabled = searching || missing || !hasTarget; // wait for an actual selection, never relabel a tile with no target
   document.getElementById('globSelectionNote').textContent = missing && globProgramMissing ? t('globSelectionMissing') : '';
   globSearchPanel.hidden = !searching;
   globSearchResults.replaceChildren();
@@ -1528,7 +1558,9 @@ async function buildGlobalBible() {
   BIBLE_NAMES[LANG].forEach((n, i) => { const o = document.createElement('option'); o.value = String(i + 1); o.textContent = n; gb.appendChild(o); });
   gb.value = String(p.book);
   gb.setAttribute('aria-label', t('bookLbl')); gc.setAttribute('aria-label', t('chapLbl')); gv.setAttribute('aria-label', t('verseLbl'));
-  await fillGlobalChapters(p.chapter, p.verse);
+  const markers = fillGlobalChapters(p.chapter, p.verse);
+  renderPublicationSearch();
+  await markers;
 }
 document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; fillGlobalChapters(1); });
 document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; fillGlobalVerses(0); });
@@ -1560,6 +1592,7 @@ document.getElementById('globColl').addEventListener('change', () => {
   globTouched = true; globExplicitProgram = null; globProgramMissing = false;
   globSearch.value = ''; renderPublicationSearch(); refreshGlobalPrograms('');
 });
+let selectionGen = 0;
 document.getElementById('globApply').addEventListener('click', async () => {
   if (document.getElementById('globApply').disabled) return;
   const coll = document.getElementById('globColl').value;
@@ -1567,20 +1600,27 @@ document.getElementById('globApply').addEventListener('click', async () => {
   const nk = isBible ? bibleKey(+document.getElementById('gBook').value, +document.getElementById('gChap').value, +document.getElementById('gVerse').value || 0)
     : isPubs ? pubKey(document.getElementById('gPub').value, +document.getElementById('gTrack').value || 1)
     : document.getElementById('globProg').value;
-  if (nk) SEL = { coll, key: nk };
+  if (!nk) return;
+  SEL = { coll, key: nk };
+  updatePendingSelection(coll, nk); saveState();
+  const gen = ++selectionGen;
+  const appliesNow = () => gen === selectionGen;
   if (bulkJobs.size) cancelBulkPlayback();
   cancelSync(); // changing the programme also invalidates a pending global Play/Sync
   const applyOne = async (x) => {
+    if (tiles.get(x.code) !== x || !appliesNow()) return;
     x.selColl.value = coll;
-    if (isBible) { x.coll = coll; x.prog = ''; x.want = ''; x.shouldPlay = false; await fillBible(x, nk); return; }
-    if (isPubs) { x.coll = coll; x.prog = ''; x.want = ''; x.shouldPlay = false; await fillPub(x, nk); return; }
-    if (x.coll !== coll) { x.coll = coll; x.prog = ''; await fillPrograms(x, '', false, true); }
-    if (nk) {
-      const it = x.items.find(y => normKey(y) === nk);
-      if (it) { x.sel.value = it.naturalKey; await loadTileProgram(x, it); }
-      else if (x.partial) holdIndeterminate(x, nk); // incomplete list: not proof of absence, Retry resolves it
-      else markUnavailable(x, nk); // the publication does not exist in this language: report it, never substitute
+    if (isBible) { if (x.coll !== coll) setTileCollection(x, coll, nk); x.coll = coll; x.catalogueFailed = false; await fillBible(x, nk); return; }
+    if (isPubs) { if (x.coll !== coll) setTileCollection(x, coll, nk); x.coll = coll; x.catalogueFailed = false; await fillPub(x, nk); return; }
+    if (x.coll !== coll || !x.items.length || x.catalogueFailed) {
+      setTileCollection(x, coll, nk);
+      await fillPrograms(x, nk, true, false, false, appliesNow);
+      return;
     }
+    const it = x.items.find(y => normKey(y) === nk);
+    if (it) { x.sel.value = it.naturalKey; await loadTileProgram(x, it); }
+    else if (x.partial) holdIndeterminate(x, nk); // incomplete list: not proof of absence, Retry resolves it
+    else markUnavailable(x, nk); // the publication does not exist in this language: report it, never substitute
   };
   // Resolve every tile in parallel, with a bounded pool so jw.org and the device are not flooded.
   const queue = [];
@@ -1825,6 +1865,7 @@ document.getElementById('retryFailed').addEventListener('click', retryFailed);
 document.getElementById('stopAdd').addEventListener('click', () => { bulkPaused = !bulkPaused; updateBulkButton(); requestBulkPump(); });
 function removeAllTiles() {
   mosaicGen++; stopAddingAll = true; // stop an Add-all loop that is still running
+  pendingRestore.clear(); selectionGen++;
   for (const x of [...tiles.values()]) { if (x.bulkManaged) dropBulkEntry(x); cancelRetry(x); x.video.pause(); x.video.removeAttribute('src'); x.video.load(); x.tile.remove(); }
   tiles.clear(); audible = null; mainCode = ''; grid.classList.remove('featured'); cancelSync(); updateRetryUI();
   updateCounter(); saveState(); refreshGlobalPicker(true); renderAddList();
@@ -1980,8 +2021,12 @@ setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // ve
     if (gen0 !== mosaicGen) return;
     updateCounter(); saveState(); refreshGlobalPicker(); renderAddList();
   } else {
-    for (const l of restored) {
+    for (const l of restored) pendingRestore.set(l.code, l);
+    for (const { code } of restored) {
       if (gen0 !== mosaicGen) break; // Remove all pressed while the saved tiles were still being restored
+      const l = pendingRestore.get(code);
+      if (!l) continue;
+      pendingRestore.delete(code); // addTile mounts synchronously, before its first await and before saving
       await addTile({ ...l, label: l.label || labelFor(l.code) });
       await new Promise(r => setTimeout(r, 400));
     }

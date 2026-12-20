@@ -17,6 +17,7 @@ function context(storage, blockedGetter = false) {
     let mainCode = '';
     const video = { volume: 1 };
     const tiles = new Map([['LSE', {code:'LSE', coll:'VODStudio', prog:'pub-test', video}]]);
+    const pendingRestore = new Map();
     const slider = {value: 1};
     const document = {getElementById: () => slider};
     let masterVol = 1;
