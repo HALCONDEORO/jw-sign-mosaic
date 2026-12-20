@@ -111,9 +111,8 @@ function syncWorld(videos){
     grab(/function snapshotOf\([^\n]*/),
     grab(/function stillValid\(s\) \{[\s\S]*?\n}/),
     grab(/function entryOf\([^\n]*/),
-    grab(/function markSkipped\([^\n]*/),
     grab(/async function startTogether\(\) \{[\s\S]*?\n}/),
-    grab(/function autoResume\(\) \{[\s\S]*?\n}/),
+    grab(/function onTilePause\([\s\S]*?\n}\n/),
     'SYNC_TIMEOUTS.ready=80;SYNC_TIMEOUTS.seek=80;SYNC_TIMEOUTS.settle=80;',
   ].join('\n'),c);
   videos.forEach((v,i)=>c.tiles.set('L'+i,mkEntry(v)));
@@ -173,15 +172,13 @@ test('readiness lost after the seek: skipped, not played',async()=>{
   v.addEventListener('seeked',()=>{v.readyState=1});
   await w.run('startTogether()');assert.equal(v.played,0);assert.equal(keep.played,1);
 });
-test('auto-resume: restarts browser-paused tiles but never undoes Pause all or a sync in progress',async()=>{
-  const v=new FV();const w=syncWorld([v]);
-  w.run('autoResume()');assert.equal(v.played,0,'a tile that never started is not started by the safety net');
-  w.c.tiles.get('L0').shouldPlay=true;w.run('autoResume()');assert.equal(v.played,1,'resumes a tile the browser paused after it was playing');
-  v.pause();w.run('userPaused=true;autoResume()');assert.equal(v.played,1,'Pause all is respected');
-  w.run('userPaused=false;syncing=true;autoResume()');assert.equal(v.played,1,'no interference with a sync');
-  assert.match(script,/getElementById\('pauseAll'\)\.addEventListener\('click', \(\) => \{ cancelSync\(\); userPaused = true;/);
-  assert.match(script,/getElementById\('playAll'\)\.addEventListener\('click', startTogether\)/);
-  assert.match(grab(/async function startTogether\(\) \{[\s\S]*?\n}/),/userPaused = false/);
+test('manual pause clears one tile intent after synchronized play without restarting it',async()=>{
+  const a=new FV(),b=new FV(); const w=syncWorld([a,b]);
+  await w.run('startTogether()');assert.equal(a.played,1);assert.equal(b.played,1);
+  a.pause();w.run("onTilePause(tiles.get('L0'))");
+  assert.equal(w.c.tiles.get('L0').shouldPlay,false);
+  assert.equal(w.c.tiles.get('L1').shouldPlay,true);assert.equal(b.paused,false);
+  assert.equal(a.paused,true);assert.equal(a.played,1);
 });
 test('remove all cancels a pending sync',()=>{assert.match(script.match(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/)[0],/cancelSync\(\)/);assert.match(script.match(/getElementById\('rmAll'\)\.addEventListener\('click'[\s\S]*?\n\}\);/)[0],/removeAllTiles\(\)/)});
 
@@ -281,31 +278,28 @@ test('workflow checkout does not persist credentials',()=>{
 });
 
 // ================= round 3: skipped tiles stay paused; strict publication + partial list =================
-test('sync failure then auto-resume: skipped tiles stay paused, others untouched',async()=>{
+test('sync failure skips only the failed tile and respects a subsequent manual pause',async()=>{
   const stuck=new FV({seekMode:'never',_t:3});const keep=new FV({_t:9});
   const w=syncWorld([stuck,keep]);await w.run('startTogether()');
   assert.equal(w.run('syncing'),false);
-  keep.pause();w.run('autoResume()');
-  assert.equal(stuck.played,0,'skipped tile is not resumed out of sync');assert.equal(keep.played,2,'a normal tile still is');
+  keep.pause();w.run("onTilePause(tiles.get('L1'))");
+  assert.equal(stuck.played,0,'skipped tile is not played out of sync');assert.equal(keep.played,1,'the manual pause is not undone');
 });
 test('rejected play() counts as a failed sync and keeps the tile paused',async()=>{
   const bad=new FV();bad.play=()=>Promise.reject(new Error('NotAllowed'));const keep=new FV();
   const w=syncWorld([bad,keep]);await w.run('startTogether()');
   assert.match(w.notice.textContent,/skipped 1/);bad.play=function(){this.paused=false;this.played++;return Promise.resolve()};
-  w.run('autoResume()');assert.equal(bad.played,0);
+  assert.equal(bad.played,0); assert.equal(bad.paused,true);
 });
-test('a new Sync re-evaluates skipped tiles; a new source clears the skip',async()=>{
+test('a new Sync re-evaluates skipped tiles',async()=>{
   const v=new FV({seekMode:'never',_t:3});const keep=new FV({_t:9});
   const w=syncWorld([v,keep]);await w.run('startTogether()');assert.equal(v.played,0);
   v.seekMode='ok';await w.run('startTogether()');assert.equal(v.played,1);assert.equal(v.currentTime,9);
-  const u=new FV({seekMode:'never',_t:1});const k2=new FV({_t:6});const w2=syncWorld([u,k2]);await w2.run('startTogether()');
-  w2.c.tiles.get('L0').shouldPlay=true;u.src='new';w2.run('autoResume()');assert.equal(u.played,1,'intent kept, different source clears the skip mark');
 });
-test('sync that skips every tile marks them all',async()=>{
+test('sync that skips every tile starts none of them',async()=>{
   const a=new FV({readyState:0}),b=new FV({readyState:0});const w=syncWorld([a,b]);await w.run('startTogether()');
-  w.run('autoResume()');assert.equal(a.played+b.played,0);
+  assert.equal(a.played+b.played,0);assert.equal(w.notice.textContent,'skipped 2');
 });
-test('Retry clears the skip mark',()=>assert.match(grab(/async function retryEntry\(x\) \{[\s\S]*?\n}/),/x\.syncSkipSrc = ''/));
 
 // --- integration: shared link -> subcategory holding the publication fails -> Retry succeeds -> same publication ---
 function tileWorld(handler){
@@ -485,17 +479,17 @@ test('only Play all / Sync start playback; Pause all clears every intent',async(
   await sleep(5);assert.deepEqual(vs.map(v=>v.played),[0,0],'nothing plays before Play all');
   await w.run('startTogether()');assert.deepEqual(vs.map(v=>v.played),[1,1]);
   assert.equal([...w.c.tiles.values()].every(x=>x.shouldPlay),true);
-  assert.match(script,/for \(const x of tiles\.values\(\)\) \{ x\.shouldPlay = false; x\.video\.pause\(\); \}/);
+  assert.match(script,/for \(const x of tiles\.values\(\)\) \{ x\.shouldPlay = false; x\.resumeAfterSwap = false; x\.video\.pause\(\); \}/);
 });
-test('static: no autoplay, no play() outside startTogether and the intent-gated safety net',()=>{
+test('static: no autoplay or periodic restart of paused players',()=>{
   assert.match(script,/video\.autoplay = false/);
   const plays=[...script.matchAll(/\.play\(\)/g)].length;
-  assert.equal(plays,4,'startTogether, autoResume, the verse loop restart, and the quality-swap resume');
+  assert.equal(plays,3,'startTogether, the verse loop restart, and the quality-swap resume');
   const rs=grab(/function resumeAfterSwap\(entry\) \{[\s\S]*?\n}/);
   assert.match(rs,/if \(!userPaused\) entry\.video\.play\(\)/,'a playing tile keeps playing after a swap; Pause all still wins');
   assert.doesNotMatch(rs,/shouldPlay/,'app intent is not consulted: the element state rules');
   assert.match(grab(/function onVerseEnded[\s\S]*?\n}\n/),/!x\.shouldPlay/,'the third play() is only the verse-loop restart, gated on shouldPlay');
-  assert.match(grab(/function autoResume\(\) \{[\s\S]*?\n}/),/x\.shouldPlay && x\.video\.src/);
+  assert.doesNotMatch(script,/autoResume/,'no timer may call play again merely because a tile is paused');
   assert.match(script,/video\.addEventListener\('loadeddata', loaded\)/,'a loaded paused tile does not stay on "Loading…"');
 });
 
@@ -562,10 +556,7 @@ test('Pause all: after it nothing replays by itself, including tiles added later
   w.run('(()=>{'+h+'})()');
   assert.ok(a.paused&&b.paused);assert.ok([...w.c.tiles.values()].every(x=>x.shouldPlay===false));
   const late=new FV();w.c.tiles.set('LATE',(function(v){return {video:v,tile:{classList:{contains:()=>false}},code:'LATE'}})(late));
-  for(let i=0;i<4;i++)w.run('autoResume()'); // four 15 s ticks
   assert.equal(a.played,1);assert.equal(b.played,1);assert.equal(late.played,0,'a tile added after Pause all stays paused');
-  // even if the pause flag were lost, only tiles that Play all started may be resumed
-  w.run('userPaused=false;autoResume()');assert.equal(a.played,1);assert.equal(late.played,0);
   // Play all starts everyone again, together
   await w.run('startTogether()');assert.equal(late.played,1);assert.equal(a.played,2);
 });
@@ -721,11 +712,11 @@ test('verseEnd: next marker after the verse, none for the last verse',()=>{
 });
 function loopCtx(){
   const c=vm.createContext({Number,Promise,syncing:false,userPaused:false,tiles:new Map()});
-  vm.runInContext([grab(/function loopVerse\([\s\S]*?\n}\n/),grab(/function onVerseSeek\([^\n]*/),grab(/function onVerseEnded\([\s\S]*?\n}\n/)].join('\n'),c);
+  vm.runInContext([grab(/function loopVerse\([\s\S]*?\n}\n/),grab(/function onVerseSeek\([\s\S]*?\n}\n/),grab(/function onTilePlay\([\s\S]*?\n}\n/),grab(/function onTilePause\([\s\S]*?\n}\n/),grab(/function verseSeekWindow\([\s\S]*?\n}\n/),grab(/function verseSeekTarget\([\s\S]*?\n}\n/),grab(/function onVerseEnded\([\s\S]*?\n}\n/)].join('\n'),c);
   return c;
 }
 function loopTile(o){
-  const v={paused:false,ended:false,seeking:false,currentTime:10,src:'https://cdn/x.mp4',error:null,plays:0,play(){this.plays++;this.paused=false;return Promise.resolve()}};
+  const v={paused:false,ended:false,seeking:false,currentTime:10,duration:100,src:'https://cdn/x.mp4',error:null,plays:0,play(){this.plays++;this.paused=false;return Promise.resolve()}};
   const x=Object.assign({code:'ASL',loop:true,startAt:10,endAt:25,shouldPlay:true,loopSrc:'https://cdn/x.mp4',tile:{classList:{contains:()=>false}},video:v},o);
   return x;
 }
@@ -736,13 +727,15 @@ test('loopVerse wraps on a real crossing of endAt, even after a long throttled g
   x.video.currentTime=25.04;assert.equal(run(x),true);assert.equal(x.video.currentTime,10);
   const y=loopTile();y.video.currentTime=20;run(y);y.video.currentTime=40;assert.equal(run(y),true,'tab throttled for several seconds: crossing still detected');assert.equal(y.video.currentTime,10);
 });
-test('loopVerse: manual seek to or past the end never rewinds; seeking back inside the verse keeps looping',()=>{
+test('native seeks stay within the selected verse and do not fake a playback crossing',()=>{
   const c=loopCtx(),run=x=>{c.x=x;return vm.runInContext('loopVerse(x)',c)},seek=x=>{c.x=x;vm.runInContext('onVerseSeek(x)',c)};
   const x=loopTile();x.video.currentTime=15;run(x);
-  x.video.currentTime=25.05;seek(x);assert.equal(run(x),false);assert.equal(x.video.currentTime,25.05,'seek to endAt+0.05 while playing');
-  x.video.currentTime=60;seek(x);assert.equal(run(x),false);assert.equal(x.video.currentTime,60);
+  x.video.currentTime=25.05;seek(x);assert.equal(x.video.currentTime,24.9);assert.equal(run(x),false);
+  x.video.currentTime=60;seek(x);assert.equal(x.video.currentTime,24.9);
+  x.video.currentTime=5;seek(x);assert.equal(x.video.currentTime,10);
   x.video.currentTime=12;seek(x);run(x);x.video.currentTime=25.2;assert.equal(run(x),true);assert.equal(x.video.currentTime,10);
-  const y=loopTile();y.video.currentTime=24;run(y);y.video.currentTime=25.1;y.video.seeking=true;assert.equal(run(y),false,'mid-seek sample ignored');
+  const y=loopTile();y.video.currentTime=24;run(y);y.video.currentTime=25.1;y.video.seeking=true;assert.equal(run(y),false,'mid-seek sample ignored');assert.equal(y.loopPrev,24);
+  const whole=loopTile({loop:false});whole.video.currentTime=55;seek(whole);assert.equal(whole.video.currentTime,55);
 });
 test('loopVerse does nothing when paused, without loop, without an end marker, or with no previous sample',()=>{
   const c=loopCtx(),run=x=>{c.x=x;return vm.runInContext('loopVerse(x)',c)};
@@ -777,30 +770,19 @@ test('onVerseEnded: the last verse restarts only after natural playback to the c
   none('shown as unavailable',t=>{t.tile={classList:{contains:k=>k==='novideo'}};});
   x=loopTile({endAt:undefined});x.video.paused=true;x.video.ended=true;x.loopPrev=99;c.tiles=new Map([['ASL',loopTile()]]);c.x=x;assert.equal(vm.runInContext('onVerseEnded(x)',c),false,'stale entry (tile removed or replaced)');assert.equal(x.video.plays,0);
 });
-test('onVerseEnded: a seek out of the verse window invalidates the loop; playback inside it still wraps',()=>{
-  const c=loopCtx(),run=x=>{c.x=x;return vm.runInContext('loopVerse(x)',c)},seek=x=>{c.x=x;vm.runInContext('onVerseSeek(x)',c)},end=x=>{c.x=x;c.tiles=new Map([['ASL',x]]);return vm.runInContext('onVerseEnded(x)',c)};
-  // chosen non-last verse: seek past the verse end, then the chapter ends: no rewind, no play
-  let x=loopTile();x.video.currentTime=15;run(x);
-  x.video.currentTime=100;seek(x);x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),false);assert.equal(x.video.plays,0,'endAt 25, seek to 100: outside the window');assert.equal(x.video.currentTime,100);
-  // seek before the verse start: also outside the window
-  x=loopTile({endAt:undefined});x.video.currentTime=5;seek(x);x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),false);assert.equal(x.video.plays,0,'last verse, seek to 5 < startAt 10');assert.equal(x.video.currentTime,5);
-  // last verse: natural playback to the chapter end wraps (the interval keeps sampling currentTime)
-  x=loopTile({endAt:undefined});x.video.currentTime=40;run(x);x.video.currentTime=99;run(x);x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),true);assert.equal(x.video.plays,1);assert.equal(x.video.currentTime,10);
-  // last verse: seek inside the window keeps the loop alive
-  x=loopTile({endAt:undefined});x.video.currentTime=50;seek(x);x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),true);assert.equal(x.video.plays,1,'seek to 50 inside [10, end) then ended');assert.equal(x.video.currentTime,10);
-  // no sample at all (e.g. source just switched): no wrap
-  x=loopTile({endAt:undefined});x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),false);assert.equal(x.video.plays,0,'no previous sample');
-  // last verse: a seek to the exact end of the video is not a natural crossing
-  x=loopTile({endAt:undefined});x.video.duration=100;x.video.currentTime=100;seek(x);x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),false);assert.equal(x.video.plays,0,'seek to duration exactly');assert.equal(x.video.currentTime,100);
-  // last verse: natural playback reaches the end with the last sample before it
-  x=loopTile({endAt:undefined});x.video.duration=100;x.video.currentTime=99;run(x);x.video.currentTime=100;x.video.paused=true;x.video.ended=true;
-  assert.equal(end(x),true);assert.equal(x.video.plays,1,'last sample before duration');assert.equal(x.video.currentTime,10);
+test('last verse: native play enables a natural loop, a native pause clears intent, and a seek cannot fake the end',()=>{
+  const c=loopCtx();const x=loopTile({endAt:undefined,shouldPlay:false});c.x=x;c.tiles.set('ASL',x);
+  const run=what=>vm.runInContext(what+'(x)',c);
+  run('onTilePlay');assert.equal(x.shouldPlay,true);
+  x.video.currentTime=35;run('loopVerse');
+  x.video.currentTime=100;run('onVerseSeek');assert.equal(x.video.currentTime,35,'no unverified seek to the chapter end');
+  x.video.currentTime=5;run('onVerseSeek');assert.equal(x.video.currentTime,35,'no seek before the verse');
+  x.video.paused=true;run('onTilePause');assert.equal(x.shouldPlay,false);
+  x.video.paused=false;run('onTilePlay');assert.equal(x.shouldPlay,true);
+  x.video.currentTime=99;run('loopVerse');x.video.currentTime=100;x.video.paused=true;x.video.ended=true;
+  run('onTilePause');assert.equal(x.shouldPlay,true,'an ended event is not a manual pause');
+  run('loopVerse');assert.equal(x.loopPrev,99,'EOF does not overwrite the last playback sample');
+  assert.equal(run('onVerseEnded'),true);assert.equal(x.video.plays,1);assert.equal(x.video.currentTime,10);
 });
 test('verse loop wiring: events call the handlers, chosen verse sets loop, a new source resets it, Pause all clears shouldPlay',()=>{
   assert.match(script,/video\.addEventListener\('ended', \(\) => onVerseEnded\(entry\)\)/);
@@ -1246,10 +1228,11 @@ test('quality swap sequences: old Pause all then native play resumes; Pause all 
   const c=vm.createContext({Number,Event,cancelRetry(){},tiles:new Map()});
   vm.runInContext([grab(/function pickRes\([\s\S]*?\n}/),'let qualityPref=480;let userPaused=false;',grab(/function applyQuality\(\) \{[\s\S]*?\n}/),grab(/function resumeAfterSwap\(entry\) \{[\s\S]*?\n}/)].join('\n'),c);
   const playLine=grab(/video\.addEventListener\('play'[^\n]*/);
+  vm.runInContext(grab(/function onTilePlay\([\s\S]*?\n}\n/),c);
   const mkPlaying=()=>{const v=new FV({paused:false});v.load=()=>{};let u='https://cdn/a_r240P.mp4';Object.defineProperty(v,'src',{get:()=>u,set:x=>{u=x;v._t=0;v.paused=true}});return v;};
   const mkEntry2=v=>({fileOptions:[{url:'https://cdn/a_r240P.mp4',res:240},{url:'https://cdn/a_r480P.mp4',res:480}],shouldPlay:false,tile:{classList:{contains:()=>false}},video:v,armWatchdog(){},loopSrc:'https://cdn/a_r240P.mp4'});
   // Pause all long ago, then the user starts one tile from its native controls, then changes quality
-  const v1=mkPlaying(),e1=mkEntry2(v1);c.video=v1;c.tiles=new Map([['A',e1]]);
+  const v1=mkPlaying(),e1=mkEntry2(v1);c.video=v1;c.entry=e1;c.tiles=new Map([['A',e1]]);
   vm.runInContext(playLine,c);vm.runInContext('userPaused = true;',c);
   v1.dispatchEvent(new Event('play')); // the native control's play fires the listener
   assert.equal(vm.runInContext('userPaused',c),false,'a manual play supersedes an old Pause all');
@@ -1257,12 +1240,21 @@ test('quality swap sequences: old Pause all then native play resumes; Pause all 
   vm.runInContext('resumeAfterSwap(tiles.get("A"))',c);
   assert.equal(v1.played,1,'the natively started tile keeps playing after the swap');
   // Pause all AFTER the swap started still cancels the resume
-  const v2=mkPlaying(),e2=mkEntry2(v2);c.video=v2;c.tiles=new Map([['B',e2]]);
+  const v2=mkPlaying(),e2=mkEntry2(v2);c.video=v2;c.entry=e2;c.tiles=new Map([['B',e2]]);
   vm.runInContext(playLine,c);vm.runInContext('userPaused = false;',c);
   vm.runInContext('applyQuality()',c);assert.equal(e2.resumeAfterSwap,true);
   vm.runInContext('userPaused = true;',c);
   vm.runInContext('resumeAfterSwap(tiles.get("B"))',c);
   assert.equal(v2.played,0,'Pause all after the swap cancels the resume');
+});
+test('Pause all cancels each pending quality swap even when another tile starts manually',()=>{
+  const slow={resumeAfterSwap:true,shouldPlay:true,video:new FV()}, fast={resumeAfterSwap:false,shouldPlay:true,video:new FV()};
+  const c=vm.createContext({tiles:new Map([['slow',slow],['fast',fast]]),userPaused:false,cancelSync(){}});
+  const pause=script.match(/getElementById\('pauseAll'\)\.addEventListener\('click', \(\) => \{([^\n]*)\}\);/)[1];
+  vm.runInContext([grab(/function onTilePlay\([\s\S]*?\n}\n/),grab(/function resumeAfterSwap\([\s\S]*?\n}\n/),'function pauseAll(){'+pause+'}'].join('\n'),c);
+  vm.runInContext('pauseAll();',c);assert.equal(slow.resumeAfterSwap,false);assert.equal(fast.resumeAfterSwap,false);
+  fast.video.play();vm.runInContext('onTilePlay(tiles.get("fast"));resumeAfterSwap(tiles.get("slow"));',c);
+  assert.equal(fast.video.played,1);assert.equal(slow.video.played,0);assert.equal(slow.video.paused,true);
 });
 test('a selection from the cached listing loads while the API hangs and wins over the late refresh',async()=>{
   let resolveLive;const live=new Promise(r=>{resolveLive=r});
