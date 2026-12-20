@@ -1370,3 +1370,34 @@ test('M4V chapter can play from 0 and an exact verse explains that playback is n
   w=fillWorld(r);w.entry.nomsg={textContent:''};w.c.t=k=>k;await vm.runInContext('fillBible',w.c)(w.entry,'bible_66_21_4');
   assert.equal(w.entry.video.src,'');assert.equal(w.entry.sel.selectedIndex,0);assert.deepEqual(w.log,[['unavailable','bible_66_21_4']]);assert.equal(w.entry.nomsg.textContent,'verseFormatPending');
 });
+
+// Shared Bible links can mount an unavailable language before a marked source exists.
+function versePickerWorld(fetchBibleChapter, codes) {
+  const options=[];
+  const verse={value:'',appendChild(o){options.push(o);},set innerHTML(_) {options.length=0;this.value='';}};
+  const fields={gBook:{value:'22'},gChap:{value:'1'},gVerse:verse};
+  const c=vm.createContext({document:{getElementById:k=>fields[k],createElement:()=>({})},t:()=> 'Whole chapter',
+    tiles:new Map(codes.map(k=>[k,{}])),gvReq:0,fetchBibleChapter});
+  vm.runInContext(grab(/async function fillGlobalVerses\([\s\S]*?\n}/),c);
+  return {fill:vm.runInContext('fillGlobalVerses',c),c,verse,options};
+}
+test('shared verse does not become the whole chapter while the first language has no markers',async()=>{
+  let unblock;
+  const initial=new Promise(resolve=>{unblock=resolve;});
+  const w=versePickerWorld(code=>code==='ISG'?initial:Promise.resolve({state:'ok',verses:new Map([[1,1],[4,4],[6,6]])}),['ISG','ASL']);
+  const fill=w.fill(4);
+  assert.equal(w.verse.value,'4'); assert.deepEqual(w.options.map(o=>o.value),['','4']);
+  unblock({state:'none'});await fill;
+  assert.deepEqual(w.options.map(o=>o.value),['','1','4','6']);assert.equal(w.verse.value,'4');
+});
+test('late shared verse markers do not undo a manual chapter change or a whole-chapter choice',async()=>{
+  let unblock; let calls=0;
+  const initial=new Promise(resolve=>{unblock=resolve;});
+  const w=versePickerWorld(()=> ++calls===1?initial:Promise.resolve({state:'ok',verses:new Map([[2,2]])}),['ASL']);
+  const old=w.fill(4);await w.fill(0);
+  unblock({state:'ok',verses:new Map([[1,1],[4,4]])});await old;
+  assert.deepEqual(w.options.map(o=>o.value),['','2']);assert.equal(w.verse.value,'');
+  const other=versePickerWorld(()=>Promise.resolve({state:'ok',verses:new Map([[1,1],[4,4]])}),['ASL']);
+  const hydrated=other.fill(4);other.verse.value='';await hydrated;
+  assert.equal(other.verse.value,'');
+});

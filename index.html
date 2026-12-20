@@ -1450,26 +1450,33 @@ const publicationOptionsObserver = new MutationObserver(renderPublicationSearch)
 for (const id of ['globProg', 'gPub']) publicationOptionsObserver.observe(document.getElementById(id), {
   attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true
 });
-let bibleUiLang = '', gvReq = 0;
-function fillGlobalChapters(preferred) {
+let bibleUiLang = '', gvReq = 0, biblePickerEdited = false;
+function fillGlobalChapters(preferred, verse = 0) {
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap');
   const n = BIBLE_CHAPTERS[(+gb.value || 1) - 1];
   gc.innerHTML = '';
   for (let i = 1; i <= n; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = String(i); gc.appendChild(o); }
   gc.value = String(preferred >= 1 && preferred <= n ? preferred : 1);
-  return fillGlobalVerses(0);
+  return fillGlobalVerses(verse);
 }
 async function fillGlobalVerses(preferred) { // verse numbers come from the verse markers of the first tile that has this chapter
   const gb = document.getElementById('gBook'), gc = document.getElementById('gChap'), gv = document.getElementById('gVerse');
   const req = ++gvReq, book = +gb.value, chap = +gc.value;
-  gv.innerHTML = '';
-  const w = document.createElement('option'); w.value = ''; w.textContent = t('wholeChapter'); gv.appendChild(w);
+  const saved = Number.isInteger(preferred) && preferred > 0 ? preferred : null;
+  const paint = (markers, current) => {
+    gv.innerHTML = '';
+    const w = document.createElement('option'); w.value = ''; w.textContent = t('wholeChapter'); gv.appendChild(w);
+    const numbers = new Set(markers);
+    if (saved !== null) numbers.add(saved); // a saved/shared exact request must never silently become the whole chapter
+    for (const v of [...numbers].sort((a, b) => a - b)) { const o = document.createElement('option'); o.value = String(v); o.textContent = String(v); gv.appendChild(o); }
+    gv.value = current;
+  };
+  paint([], saved === null ? '' : String(saved));
   for (const code of [...tiles.keys()].slice(0, 6)) {
     const r = await fetchBibleChapter(code, book, chap);
     if (req !== gvReq) return;
     if (r.state === 'ok' && r.verses.size) {
-      for (const v of [...r.verses.keys()].sort((a, b) => a - b)) { const o = document.createElement('option'); o.value = String(v); o.textContent = String(v); gv.appendChild(o); }
-      gv.value = preferred && r.verses.has(preferred) ? String(preferred) : '';
+      paint(r.verses.keys(), gv.value); // respect a choice made while markers were loading
       return;
     }
   }
@@ -1483,11 +1490,11 @@ async function buildGlobalBible() {
   BIBLE_NAMES[LANG].forEach((n, i) => { const o = document.createElement('option'); o.value = String(i + 1); o.textContent = n; gb.appendChild(o); });
   gb.value = String(p.book);
   gb.setAttribute('aria-label', t('bookLbl')); gc.setAttribute('aria-label', t('chapLbl')); gv.setAttribute('aria-label', t('verseLbl'));
-  await fillGlobalChapters(p.chapter);
-  await fillGlobalVerses(p.verse);
+  await fillGlobalChapters(p.chapter, p.verse);
 }
-document.getElementById('gBook').addEventListener('change', () => fillGlobalChapters(1));
-document.getElementById('gChap').addEventListener('change', () => fillGlobalVerses(0));
+document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; fillGlobalChapters(1); });
+document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; fillGlobalVerses(0); });
+document.getElementById('gVerse').addEventListener('change', () => { biblePickerEdited = true; });
 let globTouched = false; // the user changed the "For all" section by hand
 // Which section "For all" shows: the mosaic selection until the user picks one, then what the user picked; else the first tile's section.
 function pickGlobalColl(keys, sel, firstColl, prevColl, touched) {
@@ -1947,6 +1954,12 @@ setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // ve
       await addTile({ ...l, label: l.label || labelFor(l.code) });
       await new Promise(r => setTimeout(r, 400));
     }
+  }
+  // The first restored language can lack markers; try again once the rest of the mosaic exists.
+  if (gen0 === mosaicGen && !biblePickerEdited && document.getElementById('globColl').value === 'BIBLE') {
+    const passage = SEL.coll === 'BIBLE' && parseBibleKey(SEL.key);
+    const verse = passage && +document.getElementById('gBook').value === passage.book && +document.getElementById('gChap').value === passage.chapter ? passage.verse : 0;
+    await fillGlobalVerses(verse);
   }
   if (!shared && state.main && validLanguageCode(state.main)) setMainTile(state.main);
 })();
