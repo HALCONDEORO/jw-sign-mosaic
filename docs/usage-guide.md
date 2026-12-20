@@ -14,7 +14,7 @@ The interface is available in English and Spanish (the ES / EN buttons in the to
 
 ## The mosaic
 
-Each tile is one sign language. A tile shows its language name and code, two selectors (Section and Publication), and the video with its own small controls: audio toggle for that language, picture in picture (⧉, in browsers that support it), fullscreen, and remove (✕). The star (★) features that tile full-width at the top of the mosaic; starring another tile moves the feature, and starring the featured tile again returns it to the grid. Featuring only changes layout: the video keeps playing from the same position.
+Each tile is one sign language. A tile shows its language name and code, two selectors (Section and Publication), and the video with its own small controls: audio toggle for that language, picture in picture (⧉, in browsers that support it), fullscreen, and remove (✕). The star (★) features that tile full-width at the top of its availability group; starring another tile moves the feature, and starring the featured tile again returns it to the grid. Featuring only changes layout: the video keeps playing from the same position.
 
 The counter next to the main buttons shows how many languages are selected.
 
