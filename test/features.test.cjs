@@ -44,7 +44,7 @@ test('share hash round trip',()=>{
   const h=ctx.buildShareHash(['LSE','ASL'],'VODStudio','pub-jwb-142_LSE_1_VIDEO');
   assert.equal(h,'l=LSE,ASL&c=VODStudio&p=pub-jwb-142_LSE_1_VIDEO');
   const r=ctx.parseShareHash('#'+h,COLLS);
-  assert.deepEqual(JSON.parse(JSON.stringify(r)),{langs:[{code:'LSE',coll:'VODStudio',prog:'pub-jwb-142_LSE_1_VIDEO'},{code:'ASL',coll:'VODStudio',prog:'pub-jwb-142_LSE_1_VIDEO'}]});
+  assert.deepEqual(JSON.parse(JSON.stringify(r)),{langs:[{code:'LSE',coll:'VODStudio',prog:'pub-jwb-142_LSE_1_VIDEO'},{code:'ASL',coll:'VODStudio',prog:'pub-jwb-142_LSE_1_VIDEO'}],sel:{coll:'VODStudio',key:'pub-jwb-142_LSE_1_VIDEO'}});
 });
 test('share hash validates everything and ignores junk',()=>{
   const P=(h)=>JSON.parse(JSON.stringify(ctx.parseShareHash(h,COLLS)));
@@ -663,7 +663,7 @@ test('Bible wiring: collection, global selects, apply, share link, per-tile seek
   vm.runInContext([grab(/function validLanguageCode\([\s\S]*?\n}/),grab(/function buildShareHash\([\s\S]*?\n}/),grab(/function parseShareHash\([\s\S]*?\n}/)].join('\n'),c);
   const h=vm.runInContext("buildShareHash(['LSE','ASL'],'BIBLE','bible_43_3_16')",c);
   const r=vm.runInContext("parseShareHash("+JSON.stringify('#'+h)+",['BIBLE','VODBible'])",c);
-  assert.deepEqual(JSON.parse(JSON.stringify(r)),{langs:[{code:'LSE',coll:'BIBLE',prog:'bible_43_3_16'},{code:'ASL',coll:'BIBLE',prog:'bible_43_3_16'}]});
+  assert.deepEqual(JSON.parse(JSON.stringify(r)),{langs:[{code:'LSE',coll:'BIBLE',prog:'bible_43_3_16'},{code:'ASL',coll:'BIBLE',prog:'bible_43_3_16'}],sel:{coll:'BIBLE',key:'bible_43_3_16'}});
 });
 test('Bible tile: a slow answer for an older passage never overrides the newer request',async()=>{
   const w=fillWorld({state:'none'});
@@ -1029,23 +1029,23 @@ test('share hash: per-tile publications ride along and survive a round trip',()=
   const h=vm.runInContext("buildShareHash(['LSE','ASL'],'VODStudio','pub-a_LSE_1_VIDEO',[{code:'ASL',coll:'BIBLE',prog:'bible_43_3_16'}])",c);
   assert.equal(h,'l=LSE,ASL&c=VODStudio&p=pub-a_LSE_1_VIDEO&t=ASL:BIBLE:bible_43_3_16');
   const r=JSON.parse(JSON.stringify(vm.runInContext('parseShareHash(\'#\' + '+JSON.stringify(h)+', [\'VODStudio\',\'BIBLE\'])',c)));
-  assert.deepEqual(r,{langs:[{code:'LSE',coll:'VODStudio',prog:'pub-a_LSE_1_VIDEO'},{code:'ASL',coll:'BIBLE',prog:'bible_43_3_16'}]});
+  assert.deepEqual(r,{langs:[{code:'LSE',coll:'VODStudio',prog:'pub-a_LSE_1_VIDEO'},{code:'ASL',coll:'BIBLE',prog:'bible_43_3_16'}],sel:{coll:'VODStudio',key:'pub-a_LSE_1_VIDEO'}});
 });
 test('share hash: per-tile overrides are validated one by one',()=>{
   const c=vm.createContext({URLSearchParams,Number,Math,String,Array});
   vm.runInContext([grab(/function validLanguageCode\([\s\S]*?\n}/),grab(/function buildShareHash\([\s\S]*?\n}/),grab(/function parseShareHash\([\s\S]*?\n}/)].join('\n'),c);
   const P=(h)=>JSON.parse(JSON.stringify(vm.runInContext('parseShareHash('+JSON.stringify(h)+', [\'VODStudio\',\'BIBLE\'])',c)));
   const bad=P('#l=LSE,ASL&c=VODStudio&p=x&t=XX:BIBLE:bible_1_1,ASL:NOPE:bible_1_1,ASL:BIBLE:bad key,LSE:BIBLE:bible_1_2_3');
-  assert.deepEqual(bad,{langs:[{code:'LSE',coll:'BIBLE',prog:'bible_1_2_3'},{code:'ASL',coll:'VODStudio',prog:'x'}]},'unknown code, unknown collection and bad publication dropped');
+  assert.deepEqual(bad,{langs:[{code:'LSE',coll:'BIBLE',prog:'bible_1_2_3'},{code:'ASL',coll:'VODStudio',prog:'x'}],sel:{coll:'VODStudio',key:'x'}},'unknown code, unknown collection and bad publication dropped');
   const noc=P('#l=LSE,ASL&c=VODStudio&p=x&t=ASL:BIBLE:');
-  assert.deepEqual(noc,{langs:[{code:'LSE',coll:'VODStudio',prog:'x'},{code:'ASL',coll:'BIBLE'}]},'a per-tile collection without a program stays collection-only');
+  assert.deepEqual(noc,{langs:[{code:'LSE',coll:'VODStudio',prog:'x'},{code:'ASL',coll:'BIBLE'}],sel:{coll:'VODStudio',key:'x'}},'a per-tile collection without a program stays collection-only');
   const old=P('#l=LSE,ASL&c=VODStudio&p=x'); // links from before per-tile state still work
-  assert.deepEqual(old,{langs:[{code:'LSE',coll:'VODStudio',prog:'x'},{code:'ASL',coll:'VODStudio',prog:'x'}]});
+  assert.deepEqual(old,{langs:[{code:'LSE',coll:'VODStudio',prog:'x'},{code:'ASL',coll:'VODStudio',prog:'x'}],sel:{coll:'VODStudio',key:'x'}});
 });
 test('share button computes per-tile overrides from the live tiles',()=>{
   const h=grab(/getElementById\('shareBtn'\)\.addEventListener\('click'[\s\S]*?\n\}\);/);
-  assert.match(h,/x\.coll !== ref\.coll \|\| \(x\.prog \|\| x\.want \|\| ''\) !== refProg/);
-  assert.match(h,/buildShareHash\(list\.map\(x => x\.code\), ref\.coll, ref\.prog, perTile\)/);
+  assert.match(h,/x\.coll !== refColl \|\| \(x\.prog \|\| x\.want \|\| ''\) !== refProg/);
+  assert.match(h,/buildShareHash\(list\.map\(x => x\.code\), refColl, refProg, perTile\)/);
 });
 
 // --- metadata cache ---
@@ -1190,7 +1190,7 @@ test('featured tile: star button in the template, layout class, persistence, rem
   assert.match(sm,/grid\.classList\.toggle\('featured', !!mainCode\)/);
   assert.match(sm,/x\.tile\.classList\.toggle\('main', on\)/);
   assert.match(sm,/sortTiles\(\)/,'featuring reorders: the featured tile leads, the rest stay reachable');
-  assert.match(grab(/function sortTiles\(\) \{[\s\S]*?\n}/),/order\.findIndex\(x => x\.code === mainCode\)/,'the featured tile stays on top whatever its load state');
+  assert.match(grab(/function sortTiles\(\) \{[\s\S]*?\n}/),/group\.findIndex\(x => x\.code === mainCode\)/,'the featured tile takes precedence only in its availability group');
   assert.doesNotMatch(sm,/video\.(load|pause|play)|currentTime/,'featuring is layout only: playback and position are untouched');
   assert.match(grab(/function saveState\([\s\S]*?\n}/),/main: mainCode/);
   assert.match(script,/if \(mainCode === lang\.code\) setMainTile\(''\)/,'removing the featured tile clears the layout');
