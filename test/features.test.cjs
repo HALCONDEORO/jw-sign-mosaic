@@ -1401,3 +1401,31 @@ test('late shared verse markers do not undo a manual chapter change or a whole-c
   const hydrated=other.fill(4);other.verse.value='';await hydrated;
   assert.equal(other.verse.value,'');
 });
+// The toolbar works within the marked clip; the standalone full-video helpers remain unchanged.
+function toolbarSeekWorld(wholeOnly = false) {
+  const videos = [{currentTime:18,duration:120},{currentTime:40,duration:100},{currentTime:26,duration:80},{currentTime:29,duration:90},{currentTime:5,duration:110}];
+  const entries = [{loop:true,startAt:18,endAt:36},{loop:true,startAt:24,endAt:44},
+    {loop:true,startAt:26,endAt:undefined},{loop:false},{loop:false}];
+  if(wholeOnly) for(const e of entries)e.loop=false;
+  const moves=[];
+  const c=vm.createContext({activeVideos:()=>videos,entryOf:v=>entries[videos.indexOf(v)],seekTo:(v,t)=>{moves.push([videos.indexOf(v),t]);v.currentTime=t;}});
+  vm.runInContext(['syncTarget','positionFor','skipTarget','verseSeekWindow','verseSeekTarget','jumpAllTo','skipAll']
+    .map(n=>grab(new RegExp('(?:async )?function '+n+'\\([\\s\\S]*?\\n}'))).join('\n'),c);
+  return {c,moves};
+}
+test('toolbar slider and timed jumps keep each video inside its own verified verse bounds',async()=>{
+  const {c,moves}=toolbarSeekWorld();
+  await vm.runInContext('jumpAllTo(0.5)',c);
+  assert.deepEqual(moves,[[0,27],[1,34],[3,44.5],[4,54.5]]);
+  moves.length=0;await vm.runInContext('skipAll(10)',c);
+  assert.deepEqual(moves,[[0,35.9],[1,43.9],[3,64.5],[4,64.5]]);
+  moves.length=0;await vm.runInContext('skipAll(-100)',c);
+  assert.deepEqual(moves,[[0,18],[1,24],[3,0],[4,0]]);
+});
+test('toolbar for whole videos keeps the prior full-duration percentages and common skip timestamp',async()=>{
+  const {c,moves}=toolbarSeekWorld(true);
+  await vm.runInContext('jumpAllTo(0.5)',c);
+  assert.deepEqual(moves.map(x=>x[1]),[59.5,49.5,39.5,44.5,54.5]);
+  moves.length=0;await vm.runInContext('skipAll(10)',c);
+  assert.deepEqual(moves.map(x=>x[1]),[69.5,69.5,69.5,69.5,69.5]);
+});
