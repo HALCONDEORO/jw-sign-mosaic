@@ -49,7 +49,7 @@ test('every getElementById target exists in the HTML',()=>{
 });
 test('applyI18n translates every static UI element',()=>{
   assert.match(script,/function updateBulkButton\(\)[\s\S]*?t\(bulkPaused \? 'resumeAdd' : 'stopAdd'\)/);
-  for(const id of ['tTitle','tSub','playAll','pauseAll','syncAll','addBtn','addSearch','tForAll','globApply','tFooter','addAll','capacityNote'])
+  for(const id of ['tTitle','tSub','playAll','pauseAll','syncAll','addBtn','addSearch','tForAll','tFooter','addAll','capacityNote'])
     assert.match(script,new RegExp("getElementById\\('"+id+"'\\)[\\s\\S]{0,140}t\\('"),'applyI18n does not translate #'+id);
 });
 test('tooltips, aria labels and listbox are translated',()=>{

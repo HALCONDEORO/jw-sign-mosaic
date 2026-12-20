@@ -69,14 +69,15 @@
   #globSearch { width:100%; font-size:16px; }
   #globProg, #gPub { max-width:100%; min-width:0; }
   #gCitationWrap { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
-  #gCitationLabel { color:var(--text); flex:0 0 100%; font-weight:600; }
+  #gCitationLabel { color:var(--text); font-weight:600; }
   #gCitation { min-width:0; width:min(100%,258px); font-size:16px; }
+  #globColl { min-width:0; max-width:100%; }
+  #globApply:disabled { color:var(--muted); border-color:var(--border); cursor:not-allowed; }
   #gCitation[aria-invalid="true"] { border-color:#f85149; }
   #gCitationStatus { color:var(--muted); font-size:13px; }
   #gCitationStatus:empty { display:none; }
-  #globalChange[data-citation-draft] #globApply:disabled { color:var(--muted); border-color:var(--border); cursor:not-allowed; }
-  #gCitationMethod:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; flex:1 0 100%; }
-  #gCitationMethod button { font-size:13px; min-height:32px; }
+  #gCitationMethod:not([hidden]) { display:flex; align-items:center; gap:4px 10px; flex:1 0 100%; max-width:370px; }
+  #gCitationMethod button { background:none; border-color:transparent; color:var(--accent); font-size:13px; min-height:34px; padding:2px 1px; text-decoration:underline; flex:none; }
   #globSearchPanel { position:absolute; left:0; top:calc(100% + 5px); width:100%;
     max-height:220px; overflow:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px;
     z-index:10; box-shadow:0 8px 24px rgba(0,0,0,.5); }
@@ -131,6 +132,14 @@
     #compactBar { padding:9px 12px; }
     #compactActions button { min-height:38px; padding:5px 7px; font-size:13px; }
     .globrow, .controls { padding-inline:12px; }
+    #globalChange { gap:6px; }
+    #gCitationMethod:not([hidden]) { justify-content:space-between; }
+    #globColl, #gCitation { flex:1 1 0; min-width:0; }
+    #gBook { flex:1 0 100%; min-width:0; }
+    #gChap, #gVerse { min-width:0; }
+    #gChap { flex:1 1 76px; }
+    #gVerse { flex:2 1 154px; }
+    #globApply { flex:1 0 100%; min-height:38px; }
     #grid { padding:8px; }
   }
 </style>
@@ -213,14 +222,13 @@
 <p id="capacityNote" style="margin:10px 18px;color:var(--muted);font-size:13px"></p>
 </div>
 <div class="globrow" id="globalChange" hidden>
-  <span id="tForAll">Para todas:</span>
+  <label id="tForAll" for="globColl">Sección</label>
   <select id="globColl" aria-label="Section for all tiles"></select>
   <div id="gCitationWrap">
     <label id="gCitationLabel" for="gCitation"></label>
     <input id="gCitation" type="search" autocomplete="off" spellcheck="false" maxlength="80" aria-describedby="gCitationStatus" aria-invalid="false">
-    <span id="gCitationStatus" role="status"></span>
     <div id="gCitationMethod" hidden>
-      <span id="gCitationSource" role="status"></span>
+      <span id="gCitationStatus" role="status"></span>
       <button type="button" id="gCitationToggle"></button>
     </div>
   </div>
@@ -252,8 +260,8 @@ let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load th
 const I18N = {
   es: {
     presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
-    citationLabel: 'Escribe una cita bíblica', citationExample: 'Ej.: Jn 3:16 o Salmos 23', citationInvalid: 'No reconocí esa cita. Usa el formato Jn 3:16 o Salmos 23.', citationMissing: 'Ese versículo no existe en el capítulo indicado.', citationFound: name => 'Cita detectada: ' + name,
-    citationSourceTyped: 'Se aplicará la cita escrita.', citationSourceInvalid: 'Corrige la cita o usa los selectores.', citationSourceMenus: 'Se aplicará lo elegido en los selectores.', useCitationMenus: 'Usar selectores', useCitationTyped: 'Usar cita escrita',
+    citationLabel: 'Escribir cita', citationExample: 'Ej.: Jn 3:16', citationInvalid: 'Usa un formato como Jn 3:16.', citationMissing: 'Ese versículo no existe.',
+    applyTyped: 'Aplicar cita', applyMenus: 'Aplicar selección', applyTypedAll: 'Aplicar cita a todas', applyMenusAll: 'Aplicar selección a todas', useCitationMenus: 'Usar selectores', useCitationTyped: 'Usar cita',
     readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
@@ -262,7 +270,7 @@ const I18N = {
     playAll: '▶ Reproducir todos', pauseAll: '⏸ Pausar todos', syncAll: '⟳ Sincronizar',
     addBtn: '＋ Añadir lengua…', searchPh: 'Buscar lengua (nombre o código)…', noResults: 'Sin resultados.',
     collLbl: 'Sección', progLbl: 'Publicación', globCollLbl: 'Sección para todas', globProgLbl: 'Publicación para todas',
-    forAll: 'Para todas:', applyAll: 'Aplicar a todas',
+    forAll: 'Sección', applyAll: 'Aplicar a todas',
     globSearchPh: 'Buscar publicación…', globSearchNone: 'Sin resultados en esta sección.',
     globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
     globSearchCount: n => n === 1 ? '1 resultado en esta sección' : n + ' resultados en esta sección',
@@ -306,8 +314,8 @@ const I18N = {
   },
   en: {
     presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
-    citationLabel: 'Type a Bible reference', citationExample: 'E.g. Jn 3:16 or Psalm 23', citationInvalid: 'Reference not recognized. Use a format like Jn 3:16 or Psalm 23.', citationMissing: 'That verse does not exist in the chapter you entered.', citationFound: name => 'Reference found: ' + name,
-    citationSourceTyped: 'Apply will use the typed reference.', citationSourceInvalid: 'Fix the reference or use the selectors.', citationSourceMenus: 'Apply will use the selections below.', useCitationMenus: 'Use selectors', useCitationTyped: 'Use typed reference',
+    citationLabel: 'Type reference', citationExample: 'E.g. Jn 3:16', citationInvalid: 'Use a format like Jn 3:16.', citationMissing: 'That verse does not exist.',
+    applyTyped: 'Apply reference', applyMenus: 'Apply selection', applyTypedAll: 'Apply reference to all', applyMenusAll: 'Apply selection to all', useCitationMenus: 'Use selectors', useCitationTyped: 'Use reference',
     readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
@@ -316,7 +324,7 @@ const I18N = {
     playAll: '▶ Play all', pauseAll: '⏸ Pause all', syncAll: '⟳ Sync',
     addBtn: '＋ Add language…', searchPh: 'Search language (name or code)…', noResults: 'No results.',
     collLbl: 'Section', progLbl: 'Publication', globCollLbl: 'Section for all tiles', globProgLbl: 'Publication for all tiles',
-    forAll: 'For all:', applyAll: 'Apply to all',
+    forAll: 'Section', applyAll: 'Apply to all',
     globSearchPh: 'Search publications…', globSearchNone: 'No results in this section.',
     globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
     globSearchCount: n => n === 1 ? '1 result in this section' : n + ' results in this section',
@@ -1747,11 +1755,13 @@ function refreshTypedCitation(draft = typedBibleDraft()) {
   const invalid = draft.pending && !draft.passage;
   gCitation.setAttribute('aria-invalid', String(invalid));
   const typed = useTypedBibleDraft(draft);
-  document.getElementById('globalChange').toggleAttribute('data-citation-draft', typed);
   gCitationMethod.hidden = !draft.pending;
-  setText(document.getElementById('gCitationSource'), draft.pending ? t(typed ? (invalid ? 'citationSourceInvalid' : 'citationSourceTyped') : 'citationSourceMenus') : '');
+  const apply = document.getElementById('globApply');
+  const label = t(draft.pending ? (typed ? 'applyTyped' : 'applyMenus') : 'applyAll');
+  setText(apply, label);
+  apply.setAttribute('aria-label', draft.pending ? t(typed ? 'applyTypedAll' : 'applyMenusAll') : label);
   setText(gCitationToggle, t(typed ? 'useCitationMenus' : 'useCitationTyped'));
-  const message = !draft.pending ? '' : invalid ? t(draft.nonexistent ? 'citationMissing' : 'citationInvalid') : t('citationFound')(bibleLabel(draft.passage));
+  const message = !draft.pending ? '' : invalid ? t(draft.nonexistent ? 'citationMissing' : 'citationInvalid') : bibleLabel(draft.passage);
   if (gCitationStatus.textContent !== message) gCitationStatus.textContent = message;
 }
 function clearTypedCitation() { gCitation.value = ''; useGlobalMenus(); refreshTypedCitation(); }
@@ -2293,7 +2303,6 @@ function applyI18n() {
   if (document.getElementById('compactBar')) renderCompactControls();
   document.getElementById('addSearch').placeholder = t('searchPh');
   document.getElementById('tForAll').textContent = t('forAll');
-  document.getElementById('globApply').textContent = t('applyAll');
   document.getElementById('tFooter').textContent = t('footer');
   document.getElementById('addAll').textContent = t('addAll');
   document.getElementById('globColl').setAttribute('aria-label', t('globCollLbl'));
