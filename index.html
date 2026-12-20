@@ -68,6 +68,14 @@
   .pubsearch { position:relative; flex:0 1 218px; min-width:min(180px,100%); }
   #globSearch { width:100%; font-size:16px; }
   #globProg, #gPub { max-width:100%; min-width:0; }
+  #gCitationWrap { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+  #gCitationLabel { color:var(--text); flex:0 0 100%; font-weight:600; }
+  #gCitation { min-width:0; width:min(100%,258px); font-size:16px; }
+  #gCitation[aria-invalid="true"] { border-color:#f85149; }
+  #gCitationStatus { color:var(--muted); font-size:13px; }
+  #gCitationStatus:empty { display:none; }
+  #globalChange[data-citation-draft] #globApply:disabled { color:var(--muted); border-color:var(--border); cursor:not-allowed; }
+  #globalChange[data-citation-draft] > :is(#gBook,#gChap,#gVerse,#gPub,#gTrack,#globProg,#globSearchWrap) { display:none; }
   #globSearchPanel { position:absolute; left:0; top:calc(100% + 5px); width:100%;
     max-height:220px; overflow:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px;
     z-index:10; box-shadow:0 8px 24px rgba(0,0,0,.5); }
@@ -179,6 +187,11 @@
 <div class="globrow" id="globalChange" hidden>
   <span id="tForAll">Para todas:</span>
   <select id="globColl" aria-label="Section for all tiles"></select>
+  <div id="gCitationWrap">
+    <label id="gCitationLabel" for="gCitation"></label>
+    <input id="gCitation" type="search" autocomplete="off" spellcheck="false" maxlength="80" aria-describedby="gCitationStatus" aria-invalid="false">
+    <span id="gCitationStatus" role="status"></span>
+  </div>
   <select id="globProg" aria-label="Publication for all tiles"></select>
   <select id="gBook" hidden></select>
   <select id="gChap" hidden></select>
@@ -206,6 +219,7 @@ let stopAddingAll = false;
 let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load that started earlier must not add or revive tiles
 const I18N = {
   es: {
+    citationLabel: 'Escribe una cita bíblica', citationExample: 'Ej.: Jn 3:16 o Salmos 23', citationInvalid: 'No reconocí esa cita. Usa el formato Jn 3:16 o Salmos 23.', citationMissing: 'Ese versículo no existe en el capítulo indicado.', citationFound: name => 'Cita detectada: ' + name,
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
     title: 'Mosaico de Lenguas de Signos', htmlLang: 'es',
@@ -256,6 +270,7 @@ const I18N = {
     footer: 'Vídeos servidos directamente desde los servidores de jw.org (API pública y CDN). Herramienta personal, sin afiliación ni respaldo oficial. La reproducción simultánea depende de la disponibilidad del vídeo y de tu dispositivo.'
   },
   en: {
+    citationLabel: 'Type a Bible reference', citationExample: 'E.g. Jn 3:16 or Psalm 23', citationInvalid: 'Reference not recognized. Use a format like Jn 3:16 or Psalm 23.', citationMissing: 'That verse does not exist in the chapter you entered.', citationFound: name => 'Reference found: ' + name,
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
     title: 'Sign Language Mosaic', htmlLang: 'en',
@@ -601,6 +616,112 @@ const PUB_MEDIA_URL = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?outp
 const PUBMEDIA = 'https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?output=json&pub=nwt&fileformat=MP4%2CM4V&alllangs=0';
 const BIBLE_NAMES = {"en": ["Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel", "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalms", "Proverbs", "Ecclesiastes", "Song of Solomon (Canticles)", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos", "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi", "Matthew", "Mark", "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians", "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon", "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation"], "es": ["Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes", "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios", "Eclesiastés", "El Cantar de los Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás", "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Ageo", "Zacarías", "Malaquías", "Mateo", "Marcos", "Lucas", "Juan", "Hechos", "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Revelación (Apocalipsis)"]};
 const BIBLE_CHAPTERS = [50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 10, 42, 150, 31, 12, 8, 66, 52, 5, 48, 12, 14, 3, 9, 1, 4, 7, 3, 3, 3, 2, 14, 4, 28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22];
+// Numeric references only, from both official NWT editions. See docs/nwt-verse-index.md.
+const NWT_VERSE_LAST = [
+  [31,25,24,26,32,22,24,22,29,32,32,20,18,24,21,16,27,33,38,18,34,24,20,67,34,35,46,22,35,43,55,32,20,31,29,43,36,30,23,23,57,38,34,34,28,34,31,22,33,26],
+  [22,25,22,31,23,30,25,32,35,29,10,51,22,31,27,36,16,27,25,26,36,31,33,18,40,37,21,43,46,38,18,35,23,35,35,38,29,31,43,38],
+  [17,16,17,35,19,30,38,36,24,20,47,8,59,57,33,34,16,30,37,27,24,33,44,23,55,46,34],
+  [54,34,51,49,31,27,89,26,23,36,35,16,33,45,41,50,13,32,22,29,35,41,30,25,18,65,23,31,40,16,54,42,56,29,34,13],
+  [46,37,29,49,33,25,26,20,29,22,32,32,18,29,23,22,20,22,21,20,23,30,25,22,19,19,26,68,29,20,30,52,29,12],
+  [18,24,17,24,15,27,26,35,27,43,23,24,33,15,63,10,18,28,51,9,45,34,16,33],
+  [36,23,31,24,31,40,25,35,57,18,40,15,25,20,20,31,13,31,30,48,25],
+  [22,23,18,22],
+  [28,36,21,22,12,21,17,22,27,27,15,25,23,52,35,23,58,30,24,42,15,23,29,22,44,25,12,25,11,31,13],
+  [27,32,39,12,25,23,29,18,13,19,27,31,39,33,37,23,29,33,43,26,22,51,39,25],
+  [53,46,28,34,18,38,51,66,28,29,43,33,34,31,34,34,24,46,21,43,29,53],
+  [18,25,27,44,27,33,20,29,37,36,21,21,25,29,38,20,41,37,37,21,26,20,37,20,30],
+  [54,55,24,43,26,81,40,40,44,14,47,40,14,17,29,43,27,17,19,8,30,19,32,31,31,32,34,21,30],
+  [17,18,17,22,14,42,22,18,31,19,23,16,22,15,19,14,19,34,11,37,20,12,21,27,28,23,9,27,36,27,21,33,25,33,27,23],
+  [11,70,13,24,17,22,28,36,15,44],
+  [11,20,32,23,19,19,73,18,38,39,36,47,31],
+  [22,23,15,17,14,14,10,17,32,3],
+  [22,13,26,21,27,30,21,22,35,22,20,25,28,22,35,22,16,21,29,29,34,30,17,25,6,14,23,28,25,31,40,22,33,37,16,33,24,41,30,24,34,17],
+  [6,12,8,8,12,10,17,9,20,18,7,8,6,7,5,11,15,50,14,9,13,31,6,10,22,12,14,9,11,12,24,11,22,22,28,12,40,22,13,17,13,11,5,26,17,11,9,14,20,23,19,9,6,7,23,13,11,11,17,12,8,12,11,10,13,20,7,35,36,5,24,20,28,23,10,12,20,72,13,19,16,8,18,12,13,17,7,18,52,17,16,15,5,23,11,13,12,9,9,5,8,28,22,35,45,48,43,13,31,7,10,10,9,8,18,19,2,29,176,7,8,9,4,8,5,6,5,6,8,8,3,18,3,3,21,26,9,8,24,13,10,7,12,15,21,10,20,14,9,6],
+  [33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31],
+  [18,26,22,16,20,12,29,17,18,20,10,14],
+  [17,17,11,16,16,13,13,14],
+  [31,22,26,6,30,13,25,22,21,34,16,6,22,32,9,14,14,7,25,6,17,25,18,23,12,21,13,29,24,33,9,20,24,17,10,22,38,22,8,31,29,25,28,28,25,13,15,22,26,11,23,15,12,17,13,12,21,14,21,22,11,12,19,12,25,24],
+  [19,37,25,31,31,30,34,22,26,25,23,17,27,22,21,21,27,23,15,18,14,30,40,10,38,24,22,17,32,24,40,44,26,22,19,32,21,28,18,16,18,22,13,30,5,28,7,47,39,46,64,34],
+  [22,22,66,22,22],
+  [28,10,27,17,17,14,27,18,11,22,25,28,23,23,8,63,24,32,14,49,32,31,49,27,17,21,36,26,21,26,18,32,33,31,15,38,28,23,29,49,26,20,27,31,25,24,23,35],
+  [21,49,30,37,31,28,28,27,27,21,45,13],
+  [11,23,5,19,15,11,16,14,17,15,12,14,16,9],
+  [20,32,21],
+  [15,16,15,13,27,14,17,14,15],
+  [21],
+  [17,10,10,11],
+  [16,13,12,13,15,16,20],
+  [15,13,19],
+  [17,20,19],
+  [18,15,20],
+  [15,23],
+  [21,13,10,14,11,15,14,23,17,12,17,14,9,21],
+  [14,17,18,6],
+  [25,23,17,25,48,34,29,34,38,42,30,50,58,36,39,28,27,35,30,34,46,46,39,51,46,75,66,20],
+  [45,28,35,41,43,56,37,38,50,52,33,44,37,72,47,8],
+  [80,52,38,44,39,49,50,56,62,42,54,59,35,35,32,31,37,43,48,47,38,71,56,53],
+  [51,25,36,54,47,71,52,59,41,42,57,50,38,31,27,33,26,40,42,31,25],
+  [26,47,26,37,42,15,60,40,43,48,30,25,52,28,41,40,34,28,41,38,40,30,35,27,27,32,44,31],
+  [32,29,31,25,21,23,25,39,33,21,36,21,14,23,33,27],
+  [31,16,23,21,13,20,40,13,27,33,34,31,13,40,58,24],
+  [24,17,18,18,21,18,16,24,15,18,33,21,14],
+  [24,21,29,31,26,18],
+  [23,22,21,32,33,24],
+  [30,30,21,23],
+  [29,23,25,18],
+  [10,20,13,18,28],
+  [12,17,18],
+  [20,15,16,16,25,21],
+  [18,26,17,22],
+  [16,15,15],
+  [25],
+  [14,18,19,16,14,20,28,13,28,39,40,29,25],
+  [27,26,18,17,20],
+  [25,25,22,19,14],
+  [21,22,18],
+  [10,29,24,21,21],
+  [13],
+  [14],
+  [25],
+  [20,29,22,11,14,17,17,13,21,11,19,17,18,20,8,21,18,24,21,15,27,21],
+];
+const NWT_VERSE_OMITTED = {"40:17":[21],"40:18":[11],"40:23":[14],"41:7":[16],"41:9":[44,46],"41:11":[26],"41:15":[28],"42:17":[36],"42:23":[17],"43:5":[4],"43:8":[1,2,3,4,5,6,7,8,9,10,11],"44:8":[37],"44:15":[34],"44:24":[7],"44:28":[29],"45:16":[24]};
+function bibleBookToken(s) {
+  return String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+// Full book names in either interface language, plus common, unambiguous short forms.
+const BIBLE_CITATION_ALIASES = {
+  1:['Gn','Gen'], 2:['Ex','Exod'], 3:['Lv','Lev'], 4:['Nm','Num'], 5:['Dt','Deut'],
+  6:['Jos','Josh'], 7:['Jue','Judg'], 8:['Rut','Ru'], 9:['1 Sam','1 Sa'], 10:['2 Sam','2 Sa'],
+  11:['1 Re','1 Kgs'], 12:['2 Re','2 Kgs'], 13:['1 Cr','1 Chr'], 14:['2 Cr','2 Chr'],
+  15:['Esd','Ezr'], 16:['Neh','Ne'], 17:['Est','Esth'], 18:['Job'], 19:['Sal','Sl','Ps','Psalm'],
+  20:['Pr','Prov','Pro'], 21:['Ec','Ecl','Eccl'], 22:['Cant','Cantar','Cantares','Song of Solomon','Canticles','Song of Songs'],
+  23:['Is','Isa'], 24:['Jer','Jr'], 25:['Lam','Lm'], 26:['Ez','Ezek'], 27:['Dn','Dan'], 28:['Os','Hos'],
+  29:['Jl'], 30:['Am','Amos'], 31:['Abd','Obad'], 32:['Jon','Jonah'], 33:['Miq','Mic'], 34:['Nah','Na'],
+  35:['Hab'], 36:['Sof','Zeph'], 37:['Ag','Hag'], 38:['Zac','Zech'], 39:['Mal'],
+  40:['Mt','Matt'], 41:['Mc','Mk','Mark'], 42:['Lc','Lk','Luk'], 43:['Jn','Joh','Jhn'], 44:['Hch','Acts'],
+  45:['Rm','Rom'], 46:['1 Co','1 Cor'], 47:['2 Co','2 Cor'], 48:['Ga','Gal'], 49:['Ef','Eph'],
+  50:['Flp','Phil'], 51:['Col'], 52:['1 Tes','1 Thess'], 53:['2 Tes','2 Thess'], 54:['1 Tim'], 55:['2 Tim'],
+  56:['Tit'], 57:['Flm','Phlm'], 58:['Heb'], 59:['Sant','Stg','Jas'], 60:['1 Pe','1 Pet'], 61:['2 Pe','2 Pet'],
+  62:['1 Jn','1 Joh','1 Jhn'], 63:['2 Jn','2 Joh','2 Jhn'], 64:['3 Jn','3 Joh','3 Jhn'], 65:['Jds','Jud'], 66:['Ap','Rev']
+};
+function parseTypedBibleCitation(input) {
+  const text = String(input || '').trim();
+  const m = /^(.+?)[\s.]*([1-9]\d{0,2})(?:\s*:\s*([1-9]\d{0,2}))?$/.exec(text);
+  if (!m || text.length > 80) return { passage:null };
+  const name = bibleBookToken(m[1]), chapter = +m[2], verse = +m[3] || 0;
+  const books = [];
+  for (let book = 1; book <= BIBLE_CHAPTERS.length; book++) {
+    const forms = [BIBLE_NAMES.en[book - 1], BIBLE_NAMES.es[book - 1], ...(BIBLE_CITATION_ALIASES[book] || [])];
+    if (forms.some(x => bibleBookToken(x) === name)) books.push(book);
+  }
+  if (books.length !== 1 || chapter > BIBLE_CHAPTERS[books[0] - 1]) return { passage:null };
+  const book = books[0], last = NWT_VERSE_LAST[book - 1]?.[chapter - 1];
+  if (verse && (!last || verse > last || NWT_VERSE_OMITTED[book + ':' + chapter]?.includes(verse))) {
+    return { passage:null, nonexistent:true };
+  }
+  return { passage:{ book, chapter, verse } };
+}
 function bibleKey(b, c, v) { return 'bible_' + b + '_' + c + (v ? '_' + v : ''); }
 function parseBibleKey(k) {
   const m = /^bible_(\d{1,2})_(\d{1,3})(?:_(\d{1,3}))?$/.exec(String(k || ''));
@@ -1518,7 +1639,8 @@ async function buildGlobalPubs() {
   gp.setAttribute('aria-label', t('pubLbl')); gt.setAttribute('aria-label', t('trackLbl'));
   await fillGlobalTracks(p.track);
 }
-document.getElementById('gPub').addEventListener('change', () => fillGlobalTracks(1));
+document.getElementById('gPub').addEventListener('change', () => { clearTypedCitation(); fillGlobalTracks(1); renderPublicationSearch(); });
+document.getElementById('gTrack').addEventListener('change', () => { clearTypedCitation(); renderPublicationSearch(); });
 
 function publicationSearchKey(text) {
   return String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -1542,6 +1664,21 @@ function activePublicationSelector() {
   const gp = document.getElementById('globProg'), pub = document.getElementById('gPub');
   return !pub.hidden ? pub : !gp.hidden ? gp : null;
 }
+const gCitation = document.getElementById('gCitation');
+const gCitationStatus = document.getElementById('gCitationStatus');
+function typedBibleDraft() {
+  if (!gCitation.value.trim()) return { pending:false, passage:null };
+  return { pending:true, ...parseTypedBibleCitation(gCitation.value) };
+}
+function refreshTypedCitation(draft = typedBibleDraft()) {
+  const invalid = draft.pending && !draft.passage;
+  gCitation.setAttribute('aria-invalid', String(invalid));
+  document.getElementById('globalChange').toggleAttribute('data-citation-draft', draft.pending);
+  const message = !draft.pending ? '' : invalid ? t(draft.nonexistent ? 'citationMissing' : 'citationInvalid') : t('citationFound')(bibleLabel(draft.passage));
+  if (gCitationStatus.textContent !== message) gCitationStatus.textContent = message;
+}
+function clearTypedCitation() { gCitation.value = ''; refreshTypedCitation(); }
+gCitation.addEventListener('input', () => { if (gCitation.value.trim()) globSearch.value = ''; renderPublicationSearch(); });
 function renderPublicationSearch() {
   const select = activePublicationSelector();
   const visible = !!select;
@@ -1551,9 +1688,10 @@ function renderPublicationSearch() {
   const explicit = globExplicitProgram && globExplicitProgram.coll === document.getElementById('globColl').value;
   const missing = !!(explicit && select && select.id === 'globProg' && select.value !== globExplicitProgram.key);
   const coll = document.getElementById('globColl').value;
+  const draft = typedBibleDraft(); refreshTypedCitation(draft);
   const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
-  apply.disabled = searching || missing || !hasTarget; // wait for an actual selection, never relabel a tile with no target
-  document.getElementById('globSelectionNote').textContent = missing && globProgramMissing ? t('globSelectionMissing') : '';
+  apply.disabled = draft.pending ? !draft.passage : (searching || missing || !hasTarget); // wait for an actual selection, never relabel a tile with no target
+  document.getElementById('globSelectionNote').textContent = !draft.pending && missing && globProgramMissing ? t('globSelectionMissing') : '';
   globSearchPanel.hidden = !searching;
   globSearchResults.replaceChildren();
   publicationSearchMatches = [];
@@ -1579,8 +1717,9 @@ function selectPublicationSearchMatch(select, value) {
   renderPublicationSearch();
   select.focus();
 }
-globSearch.addEventListener('input', renderPublicationSearch);
+globSearch.addEventListener('input', () => { if (globSearch.value.trim()) clearTypedCitation(); renderPublicationSearch(); });
 document.getElementById('globProg').addEventListener('change', e => {
+  clearTypedCitation();
   if (e.target.value) {
     globExplicitProgram = { coll: document.getElementById('globColl').value, key: e.target.value };
     globProgramMissing = false;
@@ -1654,9 +1793,9 @@ async function buildGlobalBible() {
   renderPublicationSearch();
   await markers;
 }
-document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; fillGlobalChapters(1); });
-document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; fillGlobalVerses(0); });
-document.getElementById('gVerse').addEventListener('change', () => { biblePickerEdited = true; });
+document.getElementById('gBook').addEventListener('change', () => { biblePickerEdited = true; clearTypedCitation(); fillGlobalChapters(1); renderPublicationSearch(); });
+document.getElementById('gChap').addEventListener('change', () => { biblePickerEdited = true; clearTypedCitation(); fillGlobalVerses(0); renderPublicationSearch(); });
+document.getElementById('gVerse').addEventListener('change', () => { biblePickerEdited = true; clearTypedCitation(); renderPublicationSearch(); });
 let globTouched = false; // the user changed the "For all" section by hand
 // Which section "For all" shows: the mosaic selection until the user picks one, then what the user picked; else the first tile's section.
 function pickGlobalColl(keys, sel, firstColl, prevColl, touched) {
@@ -1683,18 +1822,28 @@ function refreshGlobalPicker(force, keepSection = false) {
 }
 document.getElementById('globColl').addEventListener('change', () => {
   globTouched = true; globExplicitProgram = null; globProgramMissing = false;
-  globSearch.value = ''; renderPublicationSearch(); refreshGlobalPrograms('');
+  globSearch.value = ''; clearTypedCitation(); renderPublicationSearch(); refreshGlobalPrograms('');
 });
 let selectionGen = 0;
 document.getElementById('globApply').addEventListener('click', async () => {
   if (document.getElementById('globApply').disabled) return;
-  const coll = document.getElementById('globColl').value;
+  const draft = typedBibleDraft();
+  if (draft.pending && !draft.passage) return;
+  const coll = draft.passage ? 'BIBLE' : document.getElementById('globColl').value;
   const isBible = coll === 'BIBLE', isPubs = coll === 'PUBS';
-  const nk = isBible ? bibleKey(+document.getElementById('gBook').value, +document.getElementById('gChap').value, +document.getElementById('gVerse').value || 0)
+  const p = draft.passage || {book:+document.getElementById('gBook').value, chapter:+document.getElementById('gChap').value, verse:+document.getElementById('gVerse').value || 0};
+  const nk = isBible ? bibleKey(p.book, p.chapter, p.verse)
     : isPubs ? pubKey(document.getElementById('gPub').value, +document.getElementById('gTrack').value || 1)
     : document.getElementById('globProg').value;
   if (!nk) return;
   SEL = { coll, key: nk };
+  if (draft.pending) {
+    biblePickerEdited = true; clearTypedCitation();
+    document.getElementById('globColl').value = 'BIBLE';
+    globTouched = true; globExplicitProgram = null; globProgramMissing = false;
+    bibleUiLang = ''; // rebuild from the exact reference just applied
+    void refreshGlobalPrograms('');
+  }
   updatePendingSelection(coll, nk); saveState();
   const gen = ++selectionGen;
   document.getElementById('applyFeedback').textContent = t('applyWorking');
@@ -2015,6 +2164,8 @@ function applyI18n() {
   document.getElementById('addAll').textContent = t('addAll');
   document.getElementById('globColl').setAttribute('aria-label', t('globCollLbl'));
   document.getElementById('globProg').setAttribute('aria-label', t('globProgLbl'));
+  document.getElementById('gCitationLabel').textContent = t('citationLabel');
+  gCitation.placeholder = t('citationExample');
   globSearch.placeholder = t('globSearchPh');
   globSearch.setAttribute('aria-label', t('globSearchPh'));
   renderPublicationSearch();
@@ -2196,7 +2347,7 @@ async function restoreMosaic(shared, replace = false) {
   SEL = sanitizeSel(state.sel);
   if (shared && SEL.key) SEL.key = normKey({ naturalKey: SEL.key }); // old links may include a language-specific suffix
   bibleUiLang = ''; pubsUiLang = ''; biblePickerEdited = false; gvReq++; gtReq++; globProgReq++;
-  globTouched = false; globExplicitProgram = null; globProgramMissing = false; globSearch.value = '';
+  globTouched = false; globExplicitProgram = null; globProgramMissing = false; globSearch.value = ''; clearTypedCitation();
   document.getElementById('globColl').value = '';
   document.getElementById('globProg').replaceChildren();
   setAddPanel(false);

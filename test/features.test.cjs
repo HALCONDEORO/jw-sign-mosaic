@@ -1475,3 +1475,51 @@ test('compact view keeps global, per-language and advanced actions distinct',()=
   assert.match(html,/id="addList" role="group"/);
   assert.match(script,/\.tile-choice/);assert.match(script,/t\('applyDone'\)/);
 });
+
+function typedCitationParser(){
+  const c=vm.createContext({});
+  vm.runInContext([grab(/const BIBLE_NAMES = [^\n]*/),grab(/const BIBLE_CHAPTERS = [^\n]*/),grab(/const NWT_VERSE_LAST = \[[\s\S]*?\n\];/),grab(/const NWT_VERSE_OMITTED = [^\n]*/),grab(/const BIBLE_CITATION_ALIASES = \{[\s\S]*?\n};/),grab(/function bibleBookToken\([\s\S]*?\n}/),grab(/function parseTypedBibleCitation\([\s\S]*?\n}/)].join('\n'),c);
+  const parse=text=>JSON.parse(JSON.stringify(c.parseTypedBibleCitation(text)));
+  return Object.assign(text=>parse(text).passage, { classify:parse });
+}
+test('typed Bible reference accepts explicit ES/EN names, familiar short forms and whole chapters',()=>{
+  const parse=typedCitationParser();
+  assert.deepEqual(parse('Jn 3:16'),{book:43,chapter:3,verse:16});
+  assert.deepEqual(parse('Salmos 23:2'),{book:19,chapter:23,verse:2});
+  assert.deepEqual(parse('Psalm 23'),{book:19,chapter:23,verse:0});
+  assert.deepEqual(parse('  Éxodo  20 : 1 '),{book:2,chapter:20,verse:1});
+  assert.deepEqual(parse('1Jn3:16'),{book:62,chapter:3,verse:16});
+  assert.deepEqual(parse('Song of Solomon (Canticles) 1:4'),{book:22,chapter:1,verse:4});
+});
+test('typed Bible reference never guesses unknown names, invalid chapter bounds or unsupported ranges',()=>{
+  const parse=typedCitationParser();
+  for(const text of ['J 3:16','John 99','John 0:1','John 3:0','John 3:177','John 3:16-18','Salmos 23:2,3','Jn 3:','', '3 John 2:1'])assert.equal(parse(text),null,text);
+});
+test('the typed verse must exist in its NWT chapter independently of sign catalogue coverage',()=>{
+  const parse=typedCitationParser();
+  for(const text of ['Sal 23:17','Salmos 23:7','Jn 8:1','Lc 17:36','Jn 7:53','Salmos 119:177']) {
+    assert.deepEqual(parse.classify(text),{ passage:null, nonexistent:true },text);
+  }
+  assert.deepEqual(parse('Sal 23:6'),{book:19,chapter:23,verse:6});
+  assert.deepEqual(parse('Cantar 1:4'),{book:22,chapter:1,verse:4});
+  assert.deepEqual(parse('Jn 8:12'),{book:43,chapter:8,verse:12});
+  assert.deepEqual(parse('Salmos 119:176'),{book:19,chapter:119,verse:176});
+});
+test('numeric NWT index covers every configured chapter and its omission map is within bounds',()=>{
+  const counts=JSON.parse(grab(/const NWT_VERSE_LAST = \[[\s\S]*?\n\];/).split(' = ')[1].replace(/,\n];$/,'\n]'));
+  const omitted=JSON.parse(grab(/const NWT_VERSE_OMITTED = [^\n]*/).split(' = ')[1].slice(0,-1));
+  const chapters=JSON.parse(grab(/const BIBLE_CHAPTERS = [^\n]*/).split(' = ')[1].slice(0,-1));
+  assert.deepEqual(counts.map(x=>x.length),chapters);
+  assert.ok(counts.flat().every(v=>Number.isInteger(v)&&v>=1&&v<=176));
+  for(const [ref,verses] of Object.entries(omitted)) {
+    const [b,c]=ref.split(':').map(Number);
+    assert.equal(new Set(verses).size,verses.length);
+    assert.ok(verses.every(v=>v>0&&v<=counts[b-1][c-1]));
+  }
+});
+test('typing a Bible citation only updates the draft; applying requires the explicit global button',()=>{
+  assert.match(html,/id="gCitation"[^>]*aria-describedby="gCitationStatus"/);
+  assert.match(script,/gCitation\.addEventListener\('input', \(\) => \{[^\n]*renderPublicationSearch\(\)/);
+  assert.match(script,/apply\.disabled = draft\.pending \? !draft\.passage/);
+  assert.match(script,/const coll = draft\.passage \? 'BIBLE'/);
+});
