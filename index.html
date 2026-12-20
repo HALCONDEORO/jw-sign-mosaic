@@ -348,24 +348,34 @@ function saveState() {
   writeStored(LS_KEY, JSON.stringify({ langs, sel: SEL, main: mainCode }));
 }
 function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); }
-function tileGroup(x) { // 0 = loads fine, 1 = load error (retriable), 2 = no video in this language
-  if (x.bulkManaged) return 0; // do not scroll through the catalogue by moving deferred cards underneath the viewport
-  if (x.status && x.status.style.display !== 'none' && x.status.classList.contains('err') && x.statusKey !== 'slowMsg') return 1;
-  return x.tile.classList.contains('novideo') ? 2 : 0;
+function tileGroup(x) { // available, pending discovery, retriable error, confirmed no video
+  if (x.status && x.status.style.display !== 'none' && x.status.classList.contains('err') && x.statusKey !== 'slowMsg') return 2;
+  if (x.tile.classList.contains('novideo')) return 3;
+  if (x.bulkJob && !x.prog) return 1; // keep unexamined cards distinct without marking them unavailable
+  return 0;
 }
-function sortTiles() { // featured tile first, then good tiles, load errors, unavailable; stable inside each group, keeps playback
-  const groups = [[], [], []];
+function sortTiles() { // stable inside each availability group; move existing nodes, keep playback
+  const groups = [[], [], [], []];
   for (const x of tiles.values()) groups[tileGroup(x)].push(x);
-  let order = [].concat(...groups);
-  if (mainCode) { // the featured tile leads whatever its load state
-    const fi = order.findIndex(x => x.code === mainCode);
-    if (fi > 0) order = [order[fi], ...order.slice(0, fi), ...order.slice(fi + 1)];
+  if (mainCode) { // featuring a tile does not move it above a better availability group
+    for (const group of groups) {
+      const fi = group.findIndex(x => x.code === mainCode);
+      if (fi > 0) group.unshift(...group.splice(fi, 1));
+    }
   }
+  const order = [].concat(...groups);
   if (grid.children) { // already in order: touch nothing, so nothing jumps
     const cur = [...grid.children];
     if (cur.length === order.length && order.every((x, i) => cur[i] === x.tile)) return;
   }
-  for (const x of order) grid.appendChild(x.tile); // moves the node, videos keep playing
+  if (typeof grid.moveBefore === 'function') { // preserve video, focus, and fullscreen state in supporting browsers
+    for (const [i, x] of order.entries()) {
+      const current = grid.children[i];
+      if (current !== x.tile) grid.moveBefore(x.tile, current || null);
+    }
+  } else {
+    for (const x of order) grid.appendChild(x.tile); // compatibility fallback: move, never rebuild nodes
+  }
 }
 
 function setStatus(entry, key, arg, isErr) { // every visible status comes from the active dictionary
@@ -773,7 +783,7 @@ function setMainTile(code) { // one large tile above the rest; only layout class
       x.mainBtn.setAttribute('aria-pressed', String(on));
     }
   }
-  sortTiles(); // featured tile to the top, unfeatured back into place; nodes move, playback continues
+  sortTiles(); // featured tile leads only within its availability group
   saveState();
 }
 function applyQuality() { // swap loaded sources to the new preference, keeping position and playback intent
@@ -1615,7 +1625,7 @@ function parseShareHash(hash, collKeys) {
     const l = langs.find(y => y.code === tc);
     if (l) { l.coll = tcol; if (tprog) l.prog = tprog; else delete l.prog; }
   }
-  return { langs };
+  return coll && prog ? { langs, sel: { coll, key: prog } } : { langs };
 }
 function restoredLanguages(langs, catalog) {
   const seen = new Set();
@@ -1755,11 +1765,13 @@ document.getElementById('addAll').addEventListener('click', addCatalogLanguages)
 document.getElementById('shareBtn').addEventListener('click', () => {
   const list = [...tiles.values()];
   if (!list.length) return;
-  const ref = list.find(x => x.prog) || list[0]; // common collection and publication; differing tiles ride along
-  const refProg = ref.prog || '';
-  const perTile = list.filter(x => x.coll !== ref.coll || (x.prog || x.want || '') !== refProg)
+  const ref = list.find(x => x.prog || x.want) || list[0];
+  const common = sanitizeSel(SEL); // the explicit global selection wins over individual overrides
+  const refColl = common.key ? common.coll : ref.coll;
+  const refProg = common.key ? common.key : ref.prog || ref.want || '';
+  const perTile = list.filter(x => x.coll !== refColl || (x.prog || x.want || '') !== refProg)
     .map(x => ({ code: x.code, coll: x.coll, prog: x.prog || x.want || '' }));
-  const url = location.origin + location.pathname + '#' + buildShareHash(list.map(x => x.code), ref.coll, ref.prog, perTile);
+  const url = location.origin + location.pathname + '#' + buildShareHash(list.map(x => x.code), refColl, refProg, perTile);
   const fallback = () => window.prompt(t('sharePrompt'), url);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => flashNotice(t('shareCopied'), 4000), fallback);
   else fallback();
@@ -1916,7 +1928,7 @@ setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // ve
   const shared = parseShareHash(location.hash, collectionsFor().map(c => c[0]));
   const state = shared || loadState();
   SEL = sanitizeSel(state.sel);
-  if (shared && state.langs[0] && state.langs[0].prog) SEL = sanitizeSel({ coll: state.langs[0].coll, key: normKey({ naturalKey: state.langs[0].prog }) });
+  if (shared && SEL.key) SEL.key = normKey({ naturalKey: SEL.key }); // old links may include a language-specific suffix
   if (shared) history.replaceState(null, '', location.pathname + location.search); // the link is consumed once; later changes are saved normally
   let restored = restoredLanguages(state.langs, ALL_SIGN_LANGS);
   // Older saved states: a tile with no publication inside a collection where others play one was "not available", not "first video".

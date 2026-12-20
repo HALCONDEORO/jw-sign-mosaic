@@ -31,7 +31,7 @@ Twenty sign-language tiles with Psalm 23 selected. Video areas are heavily blurr
 - **Video quality selector**: 240p (the default, easiest on data and battery), 480p or 720p when the publication offers them. Changing quality swaps every loaded tile to the new resolution without losing position or play/pause state.
 - **Keyboard shortcuts**: K or Space toggles play, S syncs, J/Left and L/Right skip 10 seconds. Shortcuts stay out of form fields and focused buttons.
 - **Opens instantly, degrades gracefully**: the catalogue and publication listings are cached as metadata (titles and links, never media) and refreshed on every visit. If the jw.org API is unreachable, the saved lists are shown with their date. Videos always stream live; nothing is rehosted.
-- **Featured tile**: star a tile to feature it full-width at the top of the mosaic, and unstar to return it to the grid. Featuring is layout only: the video never reloads or loses its position.
+- **Featured tile**: star a tile to feature it full-width at the top of its availability group, and unstar to return it to the grid. Featuring is layout only: the video never reloads or loses its position.
 - **Picture in picture**: each tile has a PiP button (browsers that support it) to float that video over other windows.
 - **Jump all to the same position**: a slider (same relative position in every video) plus -10 s / +10 s buttons. The jw.org API exposes no chapter or song markers, so jumping is position based.
 - **Retry failed**: a button appears when some tiles fail and reloads only those. A retried tile loads paused and joins the next Play all.

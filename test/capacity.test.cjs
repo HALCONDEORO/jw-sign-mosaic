@@ -126,20 +126,32 @@ test('remove-all button exists, translated and guarded',()=>{
 });
 
 // --- load errors sit between good tiles and unavailable ones ---
-function sortWith(specs, preorder){ // spec: 'ok' | 'err' | 'slow' | 'nv' | 'nverr'
+function sortWith(specs, preorder, mainCode = ''){ // spec: 'ok' | 'err' | 'slow' | 'nv' | 'nverr'
   const mk=(sp)=>{const cls=new Set(sp==='nv'||sp==='nverr'?['novideo']:[]);
     const st={style:{display:sp==='ok'||sp==='nv'?'none':''},classList:{contains:c=>c==='err'&&(sp==='err'||sp==='nverr'||sp==='slow')}};
     return {tile:{classList:{contains:c=>cls.has(c)}},status:st,statusKey:sp==='slow'?'slowMsg':''};};
-  const ents=specs.map(mk);
+  const ents=specs.map((sp,i)=>{
+    const entry=mk(sp.replace(/^bulk:/,'')); entry.code='L'+i;
+    if (sp.startsWith('bulk:')) { entry.bulkManaged=true; entry.bulkJob={}; entry.prog=sp==='bulk:ok'?'exact-video':''; }
+    return entry;
+  });
   const tiles=new Map(ents.map((e,i)=>['L'+i,e]));
   const nodes=(preorder||specs.map((_,i)=>i)).map(i=>ents[i].tile);
   const moved=[];
   const grid={get children(){return nodes;},appendChild:(n)=>{moved.push(ents.findIndex(e=>e.tile===n));nodes.splice(nodes.indexOf(n),1);nodes.push(n);}};
-  vm.runInContext(sortSrc+'\nsortTiles();',vm.createContext({grid,tiles,mainCode:''}));
+  vm.runInContext(sortSrc+'\nsortTiles();',vm.createContext({grid,tiles,mainCode}));
   return {order:nodes.map(n=>ents.findIndex(e=>e.tile===n)),moved};
 }
 test('good first, load errors next, unavailable last, stable inside each group',()=>{
   assert.deepEqual(sortWith(['nv','err','ok','nverr','ok','err']).order,[2,4,1,3,5,0]);
+});
+test('bulk cards are sorted by current availability, keeping unchecked cards separate',()=>{
+  const order=sortWith(['bulk:nv','bulk:pending','bulk:ok','bulk:err','bulk:ok','bulk:nv','bulk:pending','bulk:nverr']).order;
+  assert.deepEqual(order,[2,4,1,6,3,7,0,5]);
+});
+test('a featured unavailable bulk card never outranks an available card',()=>{
+  assert.deepEqual(sortWith(['bulk:nv','bulk:ok','bulk:nv','bulk:ok'],undefined,'L2').order,[1,3,2,0]);
+  assert.deepEqual(sortWith(['bulk:nv','bulk:ok','bulk:nv','bulk:ok'],undefined,'L3').order,[3,1,0,2]);
 });
 test('a tile that is only slow stays where it is; a failed load with no video counts as error',()=>{
   assert.deepEqual(sortWith(['slow','ok','nv']).order,[0,1,2]);
