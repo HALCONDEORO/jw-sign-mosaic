@@ -23,7 +23,7 @@ The language catalogue and the publication listings of the built-in sections are
 - **Synchronized playback**: Play all / Sync pause every tile, wait for a decodable frame per tile, seek them to a common timestamp, then start them together (a tile with a Bible verse selected starts at its own verse marker instead). A shared position slider and −10 s / +10 s buttons move every tile together (the APIs expose no chapter markers for non-Bible videos, so jumps are by relative position).
 - **One audio stream at a time**: a single volume slider; unmuting any tile mutes the rest.
 - **Optional storage**: selection, featured tile, interface language, quality and volume persist in `localStorage`, alongside the metadata cache described below. Reads and writes are wrapped so blocked access or a full store does not break the page; saving may fail.
-- **Share links**: the current selection is encoded in the URL hash (`#l=CODES&c=SECTION&p=PUBLICATION`): the language list plus one shared collection and publication (not a per-tile mix). Every value is validated on restore, and the hash is consumed once so later edits save normally.
+- **Share links**: the current selection is encoded in the URL hash (`#l=CODES&c=SECTION&p=PUBLICATION`): the language list, the shared collection and publication, and any per-tile choices that differ. Every value is validated on restore. Opening or editing a shared view leaves the previous local mosaic alone unless the visitor chooses Save as my mosaic.
 - **Internationalization**: a small string table drives the English and Spanish interfaces; publication titles come from the English or Spanish jw.org listings, falling back to the sign-language title.
 
 ## Browser storage lifecycle
