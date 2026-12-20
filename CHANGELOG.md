@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the selector menus visible while typing a Bible reference and show which input Apply will use.
+
 - Show how many videos are ready, loading, unavailable or failed before playing.
 
 - Save and open multiple named mosaics in the current browser without replacing the default mosaic just by opening one.
