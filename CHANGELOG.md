@@ -2,6 +2,8 @@
 
 ## 1.5.1
 
+- Preserve an exact Bible verse in the shared mosaic selector while the language list loads, including when the first language has no verse markers.
+
 - Show languages that have the selected video first, then unchecked cards and retryable failures, with confirmed unavailable languages last. This also applies after adding all languages, changing the selection or reopening a large grid. A starred tile leads only within its group.
 - Keep the shared selection separate from per-language overrides when opening or copying a mosaic link.
 - In browsers with state-preserving DOM moves, keep playing videos, focus and fullscreen state when cards change order.
