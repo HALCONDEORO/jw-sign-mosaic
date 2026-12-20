@@ -12,6 +12,9 @@
 
 - Bring the selected passage, play/pause and language controls to the top. Fold secondary controls into More and separate a tile’s programme choice from Apply to all.
 
+- Keep an unapplied book, verse, publication or section when switching interface language. Refresh numbered verses after adding a source and do not mislabel a heading marker as verse zero.
+- Use another selected language when the first has no programme list, and show the progress of a playing tile when one is available.
+
 ## 1.5.1
 
 - Preserve an exact Bible verse in the shared mosaic selector while the language list loads, including when the first language has no verse markers.
