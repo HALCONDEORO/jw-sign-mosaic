@@ -10,6 +10,8 @@
 - Open shared links in the current tab without overwriting the saved mosaic. Saving a shared view is explicit. Individual publication choices stay separate from the common selection.
 - Keep an intentionally empty mosaic on reload and explain when there is nothing to share.
 
+- Bring the selected passage, play/pause and language controls to the top. Fold secondary controls into More and separate a tile’s programme choice from Apply to all.
+
 ## 1.5.1
 
 - Preserve an exact Bible verse in the shared mosaic selector while the language list loads, including when the first language has no verse markers.

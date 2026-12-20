@@ -78,6 +78,38 @@
   #grid.featured .tile.main { grid-column:1 / -1; }
   #grid.featured .tile.main video { max-height:72vh; }
   .tile-head button.on { border-color:var(--accent); color:var(--accent); }
+
+  #compactBar { position:relative; padding:12px 18px; border-bottom:1px solid var(--border); }
+  #mosaicCurrent { color:var(--text); margin:0 0 9px; font-size:16px; font-weight:650; overflow-wrap:anywhere; }
+  #compactActions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+  #compactActions button, .tile-head button { min-height:34px; }
+  #compactFeedback { display:flex; flex-wrap:wrap; gap:7px 12px; align-items:center; }
+  #compactFeedback > :not(:empty):not([hidden]) { margin-top:8px; }
+  #compactFeedback > span:empty { display:none; }
+  #compactFeedback .quiet { padding:3px 0; border:none; background:none; color:var(--accent); text-decoration:underline; }
+  #globalChange[hidden], #advancedControls[hidden], .tile-choice[hidden] { display:none; }
+  #compactBar .addwrap { position:static; }
+  #compactBar #addPanel { top:calc(100% + 2px); }
+  .tile-head { flex-wrap:wrap; align-items:flex-start; gap:6px; }
+  .tile-head .lang { flex:1 0 100%; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; font-size:15px; }
+  .tile-current { color:var(--muted); flex:1 1 100%; font-size:13px; overflow-wrap:anywhere; }
+  .tile-current:empty { display:none; }
+  .tile-options { margin:0; }
+  .tile-options summary { display:inline-flex; align-items:center; cursor:pointer; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 8px; min-height:34px; font-size:13px; }
+  .tile-options summary:focus-visible { outline:2px solid var(--accent); }
+  .tile-options[open] { flex:1 1 100%; }
+  .tile-options[open] > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .tile-choice { display:flex; flex-direction:column; }
+  .tile-choice-label { color:var(--muted); font-size:12px; margin:0 8px 6px; }
+  @media (max-width:480px) {
+    header { padding:9px 12px 8px; }
+    header h1 { font-size:17px; }
+    header .sub { display:none; }
+    #compactBar { padding:9px 12px; }
+    #compactActions button { min-height:38px; padding:5px 7px; font-size:13px; }
+    .globrow, .controls { padding-inline:12px; }
+    #grid { padding:8px; }
+  }
 </style>
 </head>
 <body>
@@ -93,12 +125,32 @@
   </div>
   <div class="sub" id="tSub">JW Broadcasting y otras publicaciones con vídeo en lenguas de signos, varias a la vez. Vídeo en directo desde jw.org.</div>
 </header>
+<section id="compactBar" aria-label="Mosaic controls">
+  <p id="mosaicCurrent" aria-live="polite"></p>
+  <div id="compactActions">
+    <button id="playToggle" class="primary" title="K" aria-keyshortcuts="k" aria-pressed="false"></button>
+    <button id="changeToggle" aria-expanded="false" aria-controls="globalChange"></button>
+  <div class="addwrap">
+    <button id="addBtn" aria-expanded="false" aria-controls="addPanel">＋</button>
+    <div id="addPanel" hidden>
+      <input id="addSearch" type="search" autocomplete="off" aria-label="Search language">
+      <div id="addList" role="group" aria-label="Sign languages"></div>
+    </div>
+  </div>
+    <button id="moreToggle" aria-expanded="false" aria-controls="advancedControls"></button>
+  </div>
+  <div id="compactFeedback">
+    <button id="saveShared" class="quiet" hidden></button>
+    <span class="counter" id="notice" role="status"></span>
+    <span class="counter" id="applyFeedback" role="status"></span>
+  </div>
+</section>
+<div id="advancedControls" hidden>
 <div class="controls">
-  <button class="primary" id="playAll" title="K" aria-keyshortcuts="k">▶</button>
-  <button id="pauseAll" title="K" aria-keyshortcuts="k">⏸</button>
+  <button class="primary" id="playAll" title="K" aria-keyshortcuts="k" hidden>▶</button>
+  <button id="pauseAll" title="K" aria-keyshortcuts="k" hidden>⏸</button>
   <button id="syncAll" title="S" aria-keyshortcuts="s">⟳</button>
   <span class="counter" id="counter" aria-live="polite"></span>
-  <span class="counter" id="notice" role="status"></span>
   <label class="counter" for="vol" id="tVol"></label>
   <input id="vol" type="range" min="0" max="1" step="0.05" value="1" style="width:110px;padding:0">
   <label class="counter" for="quality" id="tQual"></label>
@@ -112,19 +164,19 @@
   <button id="retryFailed" hidden></button>
   <button id="rmAll"></button>
   <button id="shareBtn"></button>
-  <button id="saveShared" hidden></button>
   <span id="addProgress" role="status"></span>
   <span id="catalogNote" class="counter" role="status"></span>
-  <span style="flex:1"></span>
-  <div class="addwrap">
-    <button id="addBtn" aria-expanded="false" aria-controls="addPanel">＋</button>
-    <div id="addPanel" hidden>
-      <input id="addSearch" type="search" autocomplete="off" aria-label="Search language">
-      <div id="addList" role="listbox" aria-label="Sign languages"></div>
-    </div>
-  </div>
 </div>
-<div class="globrow">
+<div class="globrow" id="jumpRow">
+  <span id="tJump"></span>
+  <input id="jumpSlider" type="range" min="0" max="1000" value="0" style="flex:1;min-width:140px;padding:0" aria-label="Position">
+  <span id="jumpPct" style="min-width:3.5em">0%</span>
+  <button id="back10" title="J / ←" aria-keyshortcuts="j arrowleft"></button>
+  <button id="fwd10" title="L / →" aria-keyshortcuts="l arrowright"></button>
+</div>
+<p id="capacityNote" style="margin:10px 18px;color:var(--muted);font-size:13px"></p>
+</div>
+<div class="globrow" id="globalChange" hidden>
   <span id="tForAll">Para todas:</span>
   <select id="globColl" aria-label="Section for all tiles"></select>
   <select id="globProg" aria-label="Publication for all tiles"></select>
@@ -143,14 +195,6 @@
   <button id="globApply"></button>
   <span id="globSelectionNote" role="status"></span>
 </div>
-<div class="globrow" id="jumpRow">
-  <span id="tJump"></span>
-  <input id="jumpSlider" type="range" min="0" max="1000" value="0" style="flex:1;min-width:140px;padding:0" aria-label="Position">
-  <span id="jumpPct" style="min-width:3.5em">0%</span>
-  <button id="back10" title="J / ←" aria-keyshortcuts="j arrowleft"></button>
-  <button id="fwd10" title="L / →" aria-keyshortcuts="l arrowright"></button>
-</div>
-<p id="capacityNote" style="margin:10px 18px;color:var(--muted);font-size:13px"></p>
 <div id="grid" role="region"></div>
 <footer id="tFooter"></footer>
 <script>
@@ -162,6 +206,8 @@ let stopAddingAll = false;
 let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load that started earlier must not add or revive tiles
 const I18N = {
   es: {
+    compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
+    cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
     title: 'Mosaico de Lenguas de Signos', htmlLang: 'es',
     sub: 'JW Broadcasting y otras publicaciones con vídeo en lenguas de signos, varias a la vez. Vídeo en directo desde jw.org.',
     playAll: '▶ Reproducir todos', pauseAll: '⏸ Pausar todos', syncAll: '⟳ Sincronizar',
@@ -210,6 +256,8 @@ const I18N = {
     footer: 'Vídeos servidos directamente desde los servidores de jw.org (API pública y CDN). Herramienta personal, sin afiliación ni respaldo oficial. La reproducción simultánea depende de la disponibilidad del vídeo y de tu dispositivo.'
   },
   en: {
+    compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
+    cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
     title: 'Sign Language Mosaic', htmlLang: 'en',
     sub: 'JW Broadcasting and other sign-language video publications, several at once. Streamed live from jw.org.',
     playAll: '▶ Play all', pauseAll: '⏸ Pause all', syncAll: '⟳ Sync',
@@ -829,6 +877,7 @@ function muteOthers(except) { // pass null to silence every tile
     const on = (x === audible);
     x.video.muted = !on;
     x.video.volume = masterVol;
+    x.audioBtn.setAttribute('aria-pressed', String(on));
     x.audioBtn.textContent = on ? '🔊' : '🔇';
   }
 }
@@ -1248,18 +1297,28 @@ async function addTile(lang) {
   tile.innerHTML = `
     <div class="tile-head">
       <span class="lang"></span>
-      <button class="audio" title="${t('audioTip')}" aria-label="${t('audioTip')}">🔇</button>
+      <span class="tile-current"></span>
+      <button type="button" class="tile-change" aria-expanded="false"></button>
+      <details class="tile-options"><summary></summary><div>
+      <button class="audio" aria-pressed="false" title="${t('audioTip')}" aria-label="${t('audioTip')}">🔇</button>
       <button class="main" title="${t('mainTip')}" aria-label="${t('mainTip')}" aria-pressed="false">★</button>
       <button class="pip" title="${t('pipTip')}" aria-label="${t('pipTip')}" hidden>⧉</button>
       <button class="fs" title="${t('fsTip')}" aria-label="${t('fsTip')}">⛶</button>
       <button class="rm" title="${t('rmTip')}" aria-label="${t('rmTip')}">✕</button>
+      </div></details>
     </div>
+    <div class="tile-choice" hidden>
+    <p class="tile-choice-label"></p>
     <select class="colls" style="margin:0 8px 4px;font-size:12px;max-width:calc(100% - 16px)"></select>
     <select class="programs" style="margin:0 8px 6px;font-size:12px;max-width:calc(100% - 16px)"></select>
+    </div>
     <div class="videowrap"></div>
     <div class="status" role="status">${t('loading')}</div>
     <div class="note"></div>`;
   grid.appendChild(tile);
+  const change = tile.querySelector('.tile-change'), choice = tile.querySelector('.tile-choice');
+  choice.id = 'choice-' + lang.code; change.setAttribute('aria-controls', choice.id);
+  change.addEventListener('click', () => { choice.hidden = !choice.hidden; change.setAttribute('aria-expanded', String(!choice.hidden)); });
   const langLabel = lang.label || labelFor(lang.code);
   tile.querySelector('.lang').textContent = langLabel;
   const status = tile.querySelector('.status');
@@ -1617,6 +1676,7 @@ document.getElementById('globApply').addEventListener('click', async () => {
   SEL = { coll, key: nk };
   updatePendingSelection(coll, nk); saveState();
   const gen = ++selectionGen;
+  document.getElementById('applyFeedback').textContent = t('applyWorking');
   const appliesNow = () => gen === selectionGen;
   if (bulkJobs.size) cancelBulkPlayback();
   cancelSync(); // changing the programme also invalidates a pending global Play/Sync
@@ -1642,6 +1702,12 @@ document.getElementById('globApply').addEventListener('click', async () => {
     while (queue.length) await applyOne(queue.shift());
   });
   await Promise.all(workers);
+  if (appliesNow()) {
+    document.getElementById('applyFeedback').textContent = t('applyDone');
+    const hadFocus = globalChange.contains(document.activeElement);
+    setPanel(changeToggle, globalChange, false);
+    if (hadFocus) changeToggle.focus();
+  }
 });
 
 function loadCatalog() {
@@ -1664,21 +1730,27 @@ function loadCatalog() {
 }
 function renderAddList() {
   const list = document.getElementById('addList');
-  const q = (document.getElementById('addSearch').value || '').toLowerCase();
+  const search = document.getElementById('addSearch');
+  const q = publicationSearchKey(search.value || '');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.code : '';
   list.innerHTML = '';
-  const shown = ALL_SIGN_LANGS.filter(l => !q || l.name.toLowerCase().includes(q) || l.code.toLowerCase().includes(q) || (l.vernacular || '').toLowerCase().includes(q));
-  if (!shown.length) { list.innerHTML = '<div style="padding:8px 10px;color:var(--muted);font-size:13px">' + t('noResults') + '</div>'; return; }
+  const shown = ALL_SIGN_LANGS.filter(l => !q || [l.name, l.code, l.vernacular || ''].some(n => publicationSearchKey(n).includes(q)));
+  if (!shown.length) { list.innerHTML = '<div style="padding:8px 10px;color:var(--muted);font-size:13px">' + t('noResults') + '</div>'; if (focused && !document.getElementById('addPanel').hidden) search.focus(); return; }
   for (const l of shown) {
     const b = document.createElement('button');
     const added = tiles.has(l.code);
     b.textContent = l.name + ' (' + l.code + ')' + (added ? ' ✓' : '');
-    b.disabled = added;
+    b.disabled = added; b.dataset.code = l.code;
     if (added) b.classList.add('added');
     b.addEventListener('click', async () => {
       await addTile({ code: l.code, label: l.name + ' (' + l.code + ')' });
       renderAddList();
     });
     list.appendChild(b);
+  }
+  if (focused && !document.getElementById('addPanel').hidden) {
+    const replacement = [...list.querySelectorAll('button')].find(b => b.dataset.code === focused && !b.disabled);
+    (replacement || search).focus();
   }
 }
 function setAddPanel(open) {
@@ -1911,7 +1983,10 @@ function applyI18n() {
   document.getElementById('playAll').textContent = t('playAll');
   document.getElementById('pauseAll').textContent = t('pauseAll');
   document.getElementById('syncAll').textContent = t('syncAll');
-  document.getElementById('addBtn').textContent = t('addBtn');
+  document.getElementById('addBtn').textContent = t('compactLanguages');
+  document.getElementById('changeToggle').textContent = t('compactChange');
+  document.getElementById('moreToggle').textContent = t('compactMore');
+  if (document.getElementById('compactBar')) renderCompactControls();
   document.getElementById('addSearch').placeholder = t('searchPh');
   document.getElementById('tForAll').textContent = t('forAll');
   document.getElementById('globApply').textContent = t('applyAll');
@@ -2024,6 +2099,65 @@ document.getElementById('back10').addEventListener('click', () => skipAll(-10));
 document.getElementById('fwd10').addEventListener('click', () => skipAll(10));
 // Do not periodically call play() on paused media: browsers cannot reliably distinguish a user pause from a background suspension.
 setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // verse loop: wrap at the next verse marker
+
+function setPanel(button, panel, open) {
+  panel.hidden = !open; button.setAttribute('aria-expanded', String(open));
+}
+const changeToggle = document.getElementById('changeToggle'), moreToggle = document.getElementById('moreToggle');
+const globalChange = document.getElementById('globalChange'), advancedControls = document.getElementById('advancedControls');
+changeToggle.addEventListener('click', () => {
+  const open = globalChange.hidden; setPanel(changeToggle, globalChange, open); setPanel(moreToggle, advancedControls, false);
+  if (open) document.getElementById('globColl').focus();
+});
+moreToggle.addEventListener('click', () => {
+  const open = advancedControls.hidden; setPanel(moreToggle, advancedControls, open); setPanel(changeToggle, globalChange, false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !document.getElementById('addPanel').hidden) return;
+  if (globalChange.contains(document.activeElement) && !globSearch.value) { setPanel(changeToggle, globalChange, false); changeToggle.focus(); }
+  else if (advancedControls.contains(document.activeElement)) { setPanel(moreToggle, advancedControls, false); moreToggle.focus(); }
+});
+const playToggle = document.getElementById('playToggle');
+playToggle.addEventListener('click', () => {
+  document.getElementById(syncing || anyPlaying() ? 'pauseAll' : 'playAll').click();
+  renderCompactControls();
+});
+function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+function compactPassage(coll, key) {
+  if (coll === 'BIBLE') { const p = parseBibleKey(key); return p ? bibleLabel(p) : ''; }
+  if (coll === 'PUBS') { const p = parsePubKey(key); return p ? pubLabel(p) : ''; }
+  if (!key) return '';
+  const global = [...document.getElementById('globProg').options].find(o => o.value === key);
+  if (global && document.getElementById('globColl').value === coll) return global.textContent;
+  for (const x of tiles.values()) {
+    if (x.coll !== coll) continue;
+    const opt = [...x.sel.options].find(o => normKey({ naturalKey:o.value }) === key);
+    if (opt) return opt.textContent;
+  }
+  return '';
+}
+function renderCompactControls() {
+  const playing = syncing || anyPlaying();
+  const hasPlayback = activeVideos().length > 0 || bulkJobs.size > 0;
+  playToggle.disabled = !hasPlayback;
+  document.getElementById('syncAll').disabled = !hasPlayback;
+  playToggle.setAttribute('aria-pressed', String(playing));
+  setText(playToggle, t(playing ? 'compactPause' : 'compactPlay'));
+  setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || t('currentNone'));
+  for (const x of tiles.values()) {
+    const current = x.tile.querySelector('.tile-current'), change = x.tile.querySelector('.tile-change');
+    const actual = x.sel.selectedOptions[0]?.textContent || compactPassage(x.coll, x.want || x.prog);
+    const hasSource = !!x.video.src && !x.video.error && !x.tile.classList.contains('novideo');
+    for (const cls of ['.audio', '.pip', '.fs']) x.tile.querySelector(cls).disabled = !hasSource;
+    setText(current, actual || ''); setText(change, t('cardChange')); setText(x.tile.querySelector('.tile-choice-label'), t('cardScope'));
+    setText(x.tile.querySelector('.tile-options summary'), t('compactMore'));
+  }
+}
+const compactUpdates = new MutationObserver(renderCompactControls);
+compactUpdates.observe(grid, { childList:true, characterData:true, subtree:true });
+compactUpdates.observe(document.getElementById('globProg'), { childList:true, characterData:true, subtree:true });
+compactUpdates.observe(document.getElementById('notice'), { childList:true, characterData:true, subtree:true });
+for (const event of ['play','pause','ended','loadeddata','change']) grid.addEventListener(event, renderCompactControls, true);
 
 let catalogReady = false;
 function readSharedMosaic() { return parseShareHash(location.hash, collectionsFor().map(c => c[0])); }
