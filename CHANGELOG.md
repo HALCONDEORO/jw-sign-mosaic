@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Show languages that have the selected video first, then unchecked cards and retryable failures, with confirmed unavailable languages last. This also applies after adding all languages, changing the selection or reopening a large grid. A starred tile leads only within its group.
+- Keep the shared selection separate from per-language overrides when opening or copying a mosaic link.
+- In browsers with state-preserving DOM moves, keep playing videos, focus and fullscreen state when cards change order.
+
 ## 1.5.0
 
 - Share simultaneous requests for the same catalogue category or subcategory instead of downloading it twice. Completed and failed requests are not retained by this request-sharing layer.
