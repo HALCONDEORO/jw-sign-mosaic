@@ -1569,3 +1569,9 @@ test('citation and selectors coexist without letting an inactive draft take over
   assert.match(script,/const p = \(typed && draft\.passage\) \|\|/);
   assert.match(script,/gVerse'\)\.addEventListener\('change', \(\) => \{[^\n]+useGlobalMenus\(\);/);
 });
+
+test('the compact Apply label names the active input and retains global scope for assistive technology',()=>{
+  assert.match(script,/draft\.pending \? \(typed \? 'applyTyped' : 'applyMenus'\) : 'applyAll'/);
+  assert.match(script,/apply\.setAttribute\('aria-label', draft\.pending \? t\(typed \? 'applyTypedAll' : 'applyMenusAll'\)/);
+  assert.match(html,/id="tForAll" for="globColl"/);
+});
