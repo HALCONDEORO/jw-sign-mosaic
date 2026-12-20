@@ -9,14 +9,14 @@ The interface is available in English and Spanish (the ES / EN buttons in the to
 ## Quick start
 
 1. Open the page. On a fresh visit (no shared link and no saved selection), eight common sign languages load as tiles, each paused on its first frame. Nothing plays by itself.
-2. (Optional) Pick a different program with the "For all" selectors and press **Apply to all**.
-3. Press **▶ Play all**. Every ready tile starts together; tiles still loading, failed or unavailable are skipped and reported.
+2. (Optional) Open **Change**, pick a passage or programme for all tiles, and press **Apply to all**.
+3. Press **Play** in the top row. That button becomes **Pause** during playback. Every ready tile starts together; tiles still loading, failed or unavailable are skipped and reported.
 
 ## The mosaic
 
-Each tile is one sign language. A tile shows its language name and code, two selectors (Section and Publication), and the video with its own small controls: audio toggle for that language, picture in picture (⧉, in browsers that support it), fullscreen, and remove (✕). The star (★) features that tile full-width at the top of its availability group; starring another tile moves the feature, and starring the featured tile again returns it to the grid. Featuring only changes layout: the video keeps playing from the same position.
+Each tile shows the full language name and code and the passage or publication that it requested. **Change this language** opens the settings for that tile only. Its **More** menu contains audio, picture in picture (when supported), fullscreen, removal and the star to feature the tile without changing playback.
 
-The counter next to the main buttons shows how many languages are selected.
+Open **Languages** to add a tile. The top-level **More** contains quality, volume, shared links, global seeking, synchronisation and bulk or removal controls.
 
 ## Choosing what to watch
 
@@ -29,9 +29,9 @@ To change every tile at once, use the **For all** selectors at the top and press
 
 ## Bible passage mode
 
-To put one tile on a passage, use that tile's own selectors: choose **Bible: book, chapter and verse** in its Section selector, then a book, a chapter, and optionally a verse. Only that tile changes.
+To change the section for one tile, open **Change this language** in that tile. The exact book/chapter/verse picker is under the top-level **Change** control.
 
-To put every tile on the passage, use the **For all** selectors at the top and press **Apply to all**.
+To put every tile on a passage, open **Change**, choose the book, chapter and optional verse, then press **Apply to all**.
 
 - Each chosen tile loads that chapter in its own language and opens paused at the chosen verse. **Play all** then starts each tile at its verse.
 - With a verse selected, each playing tile loops that verse (from its verse marker to the next one; the last verse ends with the chapter). **Whole chapter** plays straight through.

@@ -96,7 +96,7 @@ class FV extends EventTarget{
   pause(){this.paused=true} play(){this.paused=false;this.played++;return Promise.resolve()}
   ready(){this.readyState=4;this.dispatchEvent(new Event('loadeddata'))}
 }
-const mkEntry=(video)=>({video,tile:{classList:{contains:()=>false}},audioBtn:{textContent:''}});
+const mkEntry=(video)=>({video,tile:{classList:{contains:()=>false}},audioBtn:{textContent:'',setAttribute(k,v){this[k]=v;}}});
 function syncWorld(videos){
   const notice={textContent:''};
   const c=vm.createContext({setTimeout,clearTimeout,Promise,Math,Number,Array,Map,Object,
@@ -1459,4 +1459,12 @@ test('toolbar for whole videos keeps the prior full-duration percentages and com
   assert.deepEqual(moves.map(x=>x[1]),[59.5,49.5,39.5,44.5,54.5]);
   moves.length=0;await vm.runInContext('skipAll(10)',c);
   assert.deepEqual(moves.map(x=>x[1]),[69.5,69.5,69.5,69.5,69.5]);
+});
+
+test('compact view keeps global, per-language and advanced actions distinct',()=>{
+  assert.match(html,/id="playToggle"[^>]*aria-pressed="false"/);
+  assert.match(html,/id="changeToggle"[^>]*aria-controls="globalChange"/);
+  assert.match(html,/id="moreToggle"[^>]*aria-controls="advancedControls"/);
+  assert.match(html,/id="addList" role="group"/);
+  assert.match(script,/\.tile-choice/);assert.match(script,/t\('applyDone'\)/);
 });
