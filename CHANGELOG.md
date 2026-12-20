@@ -4,6 +4,9 @@
 
 - Keep manual pauses in effect and keep individual video seeks within an exact Bible verse. A last verse started from its own player repeats after a natural ending. Pause all also clears pending playback when video quality changes.
 
+- Keep saved and pending languages intact during startup. Apply to all includes languages not yet mounted.
+- Ignore stale collection responses, wait for a selected item before Apply, and retry failed collection requests instead of the previous video.
+
 ## 1.5.1
 
 - Preserve an exact Bible verse in the shared mosaic selector while the language list loads, including when the first language has no verse markers.
