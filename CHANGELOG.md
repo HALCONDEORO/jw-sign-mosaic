@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search Bible references, publications and all video sections from one field without changing the mosaic until Apply.
+
 - Shorten the Change panel and identify the active source directly on Apply.
 
 - Keep the selector menus visible while typing a Bible reference and show which input Apply will use.

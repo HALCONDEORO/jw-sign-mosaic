@@ -25,13 +25,19 @@ Each tile has its own Section and Publication selectors, so it can choose among 
 - **Section** groups the video library as on jw.org: JW Broadcasting monthly programs plus the collections (programs, music, series, children's videos, meetings and ministry, ministry tools, Bible, movies, interviews and more).
 - **Publication** lists the videos in that section, including books and brochures that have video. Publication titles follow the interface language (English or Spanish); items that exist only in sign languages keep their sign-language title.
 
-To change every tile at once, use the **For all** selectors at the top and press **Apply to all**. The program is matched across languages by its language-agnostic key, so every tile loads the same program in its own sign language.
+## Global search
+
+Open **Change** and use the single **Search everything** field without choosing a section first. Bible references such as `Jn 3:16` or `Psalm 23` and the checked publication titles/codes appear as you type. Press **Search** to add titles from all 15 video sections. Choose a result (its section is shown below the title), then press **Apply**. Searching and choosing a result do not change any video. The section selectors are still available, and switching to them keeps the search draft. For a known publication, you can add its checked video position, for example `gwt #3`.
+
+The video search uses official catalogue titles from English/ASL or Spanish/LSE, plus every sign language selected in your mosaic. It never loads other language catalogues for search. Selected sign languages are searched first in small batches, smaller still with Data Saver enabled. Results appear as listings load. Check the coverage line for completed catalogues and expand it for the breakdown by language. If the coverage is not complete, use **Search more sections** to continue the same query in another batch; no need to type it again. **Retry sections** repeats only retryable failures. A listing the source does not provide is marked separately and not retried. A result does not guarantee a playable version in every sign language. It does not search the words inside Bible verses, publications, or videos. Use the **Search text in the library** link to open the official full-text search with the current query. Your search text is sent to the library only when you activate that link, not with Mosaic catalogue requests.
+
+You can also change every tile from the section selectors. Each tile loads the exact program in its own sign language when available.
 
 ## Bible passage mode
 
 To change the section for one tile, open **Change this language** in that tile. The exact book/chapter/verse picker is under the top-level **Change** control.
 
-To put every tile on a passage, open **Change**. Type a reference such as `Jn 3:16` or `Psalm 23`, or choose the Bible section and use the book, chapter and optional verse menus. Check the reference and press **Apply to all**. Typing a reference never changes the current videos by itself or hides the selectors. When there is a typed draft, the Apply button says whether it will use the typed reference or the menu selection. Change a selector or use the switch without losing the typed draft. A verse that does not exist in the chapter cannot be applied. An existing verse can still be applied when one of your sign languages has no video for it.
+Type a reference, choose the Bible result, and press **Apply reference**. Alternatively use the Bible book, chapter and optional verse menus, then press **Apply selection** (or **Apply to all** with no search draft). An invalid verse is not offered as a Bible result. An existing verse can still be applied when one of your sign languages has no video for it.
 
 - Each chosen tile loads that chapter in its own language and opens paused at the chosen verse. **Play all** then starts each tile at its verse.
 - With a verse selected, each playing tile loops that verse (from its verse marker to the next one; the last verse ends with the chapter). **Whole chapter** plays straight through.

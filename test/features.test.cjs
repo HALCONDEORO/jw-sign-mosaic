@@ -1321,9 +1321,9 @@ test('a selection from the cached listing loads while the API hangs and wins ove
 
 test('global publication search matches title words regardless of case, accents, or punctuation',()=>{
   const c=vm.createContext({});
-  vm.runInContext([grab(/function publicationSearchKey\([\s\S]*?\n}\n/),grab(/function matchingPublications\([\s\S]*?\n}\n/)].join('\n'),c);
+  vm.runInContext([grab(/function publicationSearchKey\([\s\S]*?\n}\n/),grab(/function searchScore\([\s\S]*?\n}\n/)].join('\n'),c);
   const entries=[{value:'gwt',label:'«Tu palabra es la verdad». La Biblia libro a libro',aliases:['God’s Word Is Truth—A Handbook to the Bible','gwt']},{value:'example',label:'Guía para Éxodo'},{value:'different',label:'Otro vídeo'}];
-  const match=q=>Array.from(vm.runInContext('matchingPublications',c)(entries,q),e=>e.value);
+  const match=q=>entries.filter(e=>c.searchScore(e,q)>0).map(e=>e.value);
   assert.deepEqual(match('verdad biblia'),['gwt']);assert.deepEqual(match('god s truth'),['gwt']);
   assert.deepEqual(match('GWT'),['gwt']);assert.deepEqual(match('EXODO'),['example']);
   assert.deepEqual(match('unknown'),[]);assert.deepEqual(match('   '),[]);assert.deepEqual(match('!!'),[]);
@@ -1517,11 +1517,12 @@ test('numeric NWT index covers every configured chapter and its omission map is 
     assert.ok(verses.every(v=>v>0&&v<=counts[b-1][c-1]));
   }
 });
-test('typing a Bible citation only updates the draft; applying requires the explicit global button',()=>{
-  assert.match(html,/id="gCitation"[^>]*aria-describedby="gCitationStatus"/);
-  assert.match(script,/gCitation\.addEventListener\('input', \(\) => \{[^\n]*renderPublicationSearch\(\)/);
-  assert.match(script,/apply\.disabled = typed \? !draft\.passage/);
-  assert.match(script,/const coll = typed \? 'BIBLE'/);
+test('typing or picking a Bible result prepares an exact reference without applying it',()=>{
+  assert.match(html,/id="globalQuery"[^>]*aria-controls="globalSearchResults"/);
+  assert.match(script,/searchField\.addEventListener\('input',[\s\S]*?globalSearchPick = null/);
+  assert.match(script,/apply\.disabled = searchActive \? !picked/);
+  assert.match(script,/if \(searching && !globalSearchPick\) return;/);
+  assert.match(script,/const nk = chosen\?\.key \|\|/);
 });
 
 test('named opening remains disabled until startup has begun restoring the default',()=>{
@@ -1553,25 +1554,10 @@ test('playback readiness counts each selected language once and distinguishes em
   assert.match(html,/id="playbackReadiness" role="status" aria-atomic="true"/);
 });
 
-test('citation and selectors coexist without letting an inactive draft take over Apply',()=>{
-  const c=vm.createContext({});
-  vm.runInContext("let globalApplySource='menus';"+grab(/function useTypedBibleDraft\(draft\) \{[^\n]+\}/)+grab(/function useGlobalMenus\(\) \{[^\n]+\}/),c);
-  const draft={pending:true,passage:{book:43,chapter:3,verse:16}};
-  assert.equal(c.useTypedBibleDraft(draft),false);
-  vm.runInContext("globalApplySource='typed'",c);
-  assert.equal(c.useTypedBibleDraft(draft),true);
-  assert.equal(c.useTypedBibleDraft({pending:false}),false);
-  c.useGlobalMenus();
-  assert.equal(c.useTypedBibleDraft(draft),false);
-  assert.equal(draft.passage.verse,16);
-  assert.doesNotMatch(html,/data-citation-draft[^\n]*gBook[^\n]*display:none/);
-  assert.match(script,/if \(typed && !draft\.passage\) return;/);
-  assert.match(script,/const p = \(typed && draft\.passage\) \|\|/);
+test('global search and selectors preserve the draft and name the active Apply mode',()=>{
+  assert.match(script,/function useGlobalMenus\(\) \{ globalApplySource = 'menus'; showSearchResults = false; \}/);
   assert.match(script,/gVerse'\)\.addEventListener\('change', \(\) => \{[^\n]+useGlobalMenus\(\);/);
-});
-
-test('the compact Apply label names the active input and retains global scope for assistive technology',()=>{
-  assert.match(script,/draft\.pending \? \(typed \? 'applyTyped' : 'applyMenus'\) : 'applyAll'/);
-  assert.match(script,/apply\.setAttribute\('aria-label', draft\.pending \? t\(typed \? 'applyTypedAll' : 'applyMenusAll'\)/);
+  assert.match(script,/apply\.setAttribute\('aria-label',t\(labels\[1\]\)\)/);
+  assert.match(script,/\['applyTyped','applyTypedAll'\].+\['applyResult','applyResultAll'\].+\['applyMenus','applyMenusAll'\]/);
   assert.match(html,/id="tForAll" for="globColl"/);
 });
