@@ -14,7 +14,7 @@ The page uses the visitor's `localStorage` when available. This storage survives
 
 - **Preferences and saved selection:** interface language, volume, selected sign languages and programs, Bible passage selection, video quality and the featured tile.
 - **Metadata cache:** the sign-language catalogue and publication listings, including titles, identifiers and media file links. These are metadata, not video or audio files. The page loads saved lists while requesting fresh data and can use saved metadata when the API is unavailable.
-- **Visit-only data:** other lookup maps, such as Bible chapter media lookups and translated listing titles, remain in memory for the visit.
+- **Visit-only data:** other lookup maps, such as Bible chapter media lookups and translated listing titles, remain in memory for the visit. The video title search requests the two reference catalogues and the selected language catalogues in bounded batches, only after Search is pressed. It keeps titles and identifiers in memory for the visit, does not send the query with its catalogue requests, and neither indexes nor stores the text of Bible verses or publications. Activating the link to the official library opens its own search site with the current query.
 
 Saved publication listings are accepted for up to seven days when read. This is an age check, not scheduled deletion: older records can remain in storage. The saved language catalogue has no age limit in the code. Cache writes drop the oldest metadata entries if their serialized JSON exceeds the configured size limit. Preferences and saved selection have no automatic expiry in the application. The browser may also clear or evict site storage.
 
