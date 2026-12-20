@@ -54,10 +54,12 @@ test('share hash validates everything and ignores junk',()=>{
   assert.deepEqual(P('#l=LSE&c=VODStudio&p=%3Cb%3E'),{langs:[{code:'LSE',coll:'VODStudio'}]});
   const many=Array.from({length:500},(_,i)=>'S'+i).join(',');assert.equal(P('#l='+many).langs.length,300);
 });
-test('share link is consumed once on load and wired to a button',()=>{
+test('share link is restored on navigation and saved only through an explicit button',()=>{
   assert.ok(html.includes('id="shareBtn"'));
   assert.match(script,/const state = shared \|\| loadState\(\)/);
-  assert.match(script,/history\.replaceState\(null, '', location\.pathname \+ location\.search\)/);
+  assert.match(script,/window\.addEventListener\('hashchange'/);
+  assert.match(script,/if \(!saveState\(true\)\)/);
+  assert.match(grab(/function saveState\([\s\S]*?\n}\n/),/if \(sharedView && !explicit\) return false/);
 });
 
 // --- jump to the same position ---
@@ -180,7 +182,7 @@ test('manual pause clears one tile intent after synchronized play without restar
   assert.equal(w.c.tiles.get('L1').shouldPlay,true);assert.equal(b.paused,false);
   assert.equal(a.paused,true);assert.equal(a.played,1);
 });
-test('remove all cancels a pending sync',()=>{assert.match(script.match(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/)[0],/cancelSync\(\)/);assert.match(script.match(/getElementById\('rmAll'\)\.addEventListener\('click'[\s\S]*?\n\}\);/)[0],/removeAllTiles\(\)/)});
+test('remove all cancels a pending sync',()=>{assert.match(script.match(/function clearTiles\(\) \{[\s\S]*?\n}\n/)[0],/cancelSync\(\)/);assert.match(script.match(/getElementById\('rmAll'\)\.addEventListener\('click'[\s\S]*?\n\}\);/)[0],/removeAllTiles\(\)/)});
 
 // --- native volume with real volumechange events ---
 function volWorld(){
@@ -394,7 +396,7 @@ test('the remembered request is saved, so a reload cannot turn "not available" i
   const w=tileWorld(()=>songs('rise-again_LSE_1_VIDEO'));w.c.saveState=()=>saved.push({prog:w.entry.prog,want:w.entry.want});
   await w.c.fillPrograms(w.entry,'pub-x_LSE_1_VIDEO',true);
   assert.deepEqual(saved.at(-1),{prog:'',want:'pub-x_LSE_1_VIDEO'});
-  assert.match(grab(/function saveState\([\s\S]*?\n}/),/want: x\.want \|\| ''/);
+  assert.match(grab(/function snapshotLanguages\([\s\S]*?\n}/),/want: x\.want \|\| ''/);
   // restoring {coll, prog:'', want}: strict on want
   const w2=tileWorld(()=>songs('rise-again_LSE_1_VIDEO'));
   await w2.c.fillPrograms(w2.entry,w2.entry.prog||'pub-x_LSE_1_VIDEO',true);
@@ -407,17 +409,17 @@ test('when it exists in the list the tile loads exactly it and clears the reques
   assert.equal(w.video.src,'https://cdn/pub-x_LSE_1_VIDEO_r240P.mp4');assert.equal(w.entry.want,'');assert.equal(w.entry.tile.classList.contains('novideo'),false);
 });
 test('Retry of an unavailable tile uses the remembered request',()=>assert.match(grab(/async function retryEntry\([\s\S]*?\n}/),/fillPrograms\(x, x\.prog \|\| x\.want, !!\(x\.prog \|\| x\.want\)\)/));
-test('new tiles take the mosaic selection strictly; selection set by tile choice and by Apply to all, persisted',()=>{
+test('new tiles take the mosaic selection strictly; only Apply to all writes the common selection',()=>{
   const a=grab(/async function addTile\([\s\S]*?\n}\n/);
   assert.match(a,/if \(SEL\.key\) \{[\s\S]*?inheritProg = SEL\.key;/);
-  assert.match(script,/if \(it\) SEL = \{ coll: entry\.coll, key: normKey\(it\) \}/);
+  assert.doesNotMatch(a,/SEL = \{ coll: entry\.coll/,'changing a single tile cannot change the common selection');
   assert.match(script,/if \(!nk\) return;\s*SEL = \{ coll, key: nk \}/);
   assert.match(grab(/function saveState\([\s\S]*?\n}/),/JSON\.stringify\(\{ langs, sel: SEL, main: mainCode \}\)/);
 });
 test('an intermediate restore save keeps previously selected languages not yet mounted',()=>{
   const pending=new Map([['ASL',{code:'ASL',coll:'BIBLE',prog:'bible_19_23_2'}],['LSM',{code:'LSM',coll:'BIBLE',prog:'bible_19_23_2'}]]);
-  let saved;const c=vm.createContext({tiles:new Map([['ISL',{code:'ISL',coll:'BIBLE',prog:'bible_19_23_2'}]]),pendingRestore:pending,LS_KEY:'test',SEL:{coll:'BIBLE',key:'bible_19_23_2'},mainCode:'',writeStored(key,value){saved=JSON.parse(value)}});
-  vm.runInContext(grab(/function saveState\([\s\S]*?\n}\n/),c);c.saveState();
+  let saved;const c=vm.createContext({tiles:new Map([['ISL',{code:'ISL',coll:'BIBLE',prog:'bible_19_23_2'}]]),pendingRestore:pending,sharedView:false,LS_KEY:'test',SEL:{coll:'BIBLE',key:'bible_19_23_2'},mainCode:'',writeStored(key,value){saved=JSON.parse(value)}});
+  vm.runInContext(grab(/function snapshotLanguages\([\s\S]*?\n}\n/)+grab(/function saveState\([\s\S]*?\n}\n/),c);c.saveState();
   assert.deepEqual(saved.langs.map(x=>x.code),['ISL','ASL','LSM']);assert.equal(saved.langs[1].prog,'bible_19_23_2');
 });
 test('Apply replaces the queued restoration target before unmounted languages start loading',()=>{
@@ -444,7 +446,7 @@ test('unavailable cell is black with translated text, no other video',()=>{
 });
 
 test('older saved states are healed: blank-publication tiles in the selected collection become "not available", not first video',()=>{
-  const init=script.slice(script.indexOf('(async function init()'));
+  const init=script.slice(script.indexOf('async function restoreMosaic('));
   assert.match(init,/if \(!SEL\.key\) \{ const ref = restored\.find\(l => l\.prog\)/);
   assert.match(init,/!l\.prog && !l\.want && l\.coll === SEL\.coll\) \? \{ \.\.\.l, want: SEL\.key \}/);
 });
@@ -531,7 +533,7 @@ test('static: no autoplay or periodic restart of paused players',()=>{
 });
 
 test('Remove all: stops a running Add-all loop and a restore, and a late list load never revives a tile',async()=>{
-  assert.match(script,/function removeAllTiles\(\) \{\s*mosaicGen\+\+; stopAddingAll = true;/);
+  assert.match(script,/function clearTiles\(\) \{\s*mosaicGen\+\+; stopAddingAll = true;/);
   assert.match(script,/if \(stopAddingAll \|\| gen !== mosaicGen\) break;/);
   assert.match(script,/if \(gen0 !== mosaicGen\) break;/);
   assert.match(script,/if \(tiles\.get\(entry\.code\) !== entry\) return;/);
@@ -539,7 +541,7 @@ test('Remove all: stops a running Add-all loop and a restore, and a late list lo
   const removed=[];
   const c=vm.createContext({tiles:new Map(),pendingRestore:new Map(),selectionGen:0,clearTimeout,Promise,setTimeout,Array,
     updateRetryUI(){},updateCounter(){},saveState(){},refreshGlobalPicker(){},renderAddList(){},cancelSync(){c.cancelled=true},cancelled:false});
-  vm.runInContext('let mosaicGen = 0; let stopAddingAll = false; let audible = {}; let mainCode = "L1"; const grid = {classList:{remove(){}}};'+grab(/function cancelRetry\([^\n]*\n/)+grab(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/),c);
+  vm.runInContext('let mosaicGen = 0; let stopAddingAll = false; let audible = {}; let mainCode = "L1"; const grid = {classList:{remove(){}}};'+grab(/function cancelRetry\([^\n]*\n/)+grab(/function clearTiles\(\) \{[\s\S]*?\n}\n/)+grab(/function removeAllTiles\(\) \{[\s\S]*?\n}\n/),c);
   const vids=[mk(),mk(),mk()];
   vids.forEach((v,i)=>c.tiles.set('L'+i,{video:v,tile:{remove(){removed.push(i)}}}));
   vm.runInContext('removeAllTiles()',c);
@@ -581,7 +583,7 @@ test('auto-retry wiring: error handler uses scheduleRetry; source change, tile â
   assert.match(script,/setStatus\(entry, 'retrying'\);\s*scheduleRetry\(entry, 3000\);/);
   assert.match(script.match(/async function loadTileProgram[\s\S]*?\n}\n/)[0],/cancelRetry\(entry\)/);
   assert.match(script,/cancelRetry\(entry\); video\.pause\(\)/);
-  assert.match(script.match(/function removeAllTiles[\s\S]*?\n}\n/)[0],/cancelRetry\(x\)/);
+  assert.match(script.match(/function clearTiles[\s\S]*?\n}\n/)[0],/cancelRetry\(x\)/);
   assert.match(script.match(/async function retryEntry[\s\S]*?\n}\n/)[0],/removed while queued/);
 });
 

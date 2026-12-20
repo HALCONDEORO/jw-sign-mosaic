@@ -112,6 +112,7 @@
   <button id="retryFailed" hidden></button>
   <button id="rmAll"></button>
   <button id="shareBtn"></button>
+  <button id="saveShared" hidden></button>
   <span id="addProgress" role="status"></span>
   <span id="catalogNote" class="counter" role="status"></span>
   <span style="flex:1"></span>
@@ -193,7 +194,8 @@ const I18N = {
     syncing: 'Empezando todas a la vez…',
     syncSkipped: n => n + ' sin cargar aún; pulsa Sincronizar cuando estén listas.',
     volLbl: 'Volumen',
-    shareBtn: '🔗 Copiar enlace', shareCopied: 'Enlace copiado.', sharePrompt: 'Copia este enlace:',
+    shareBtn: '🔗 Copiar enlace', shareCopied: 'Enlace copiado.', sharePrompt: 'Copia este enlace:', shareEmpty: 'Añade una lengua antes de copiar el enlace.',
+    saveShared: 'Guardar como mi mosaico', sharedSaved: 'Mosaico guardado en este navegador.', sharedSaveFailed: 'No se pudo guardar el mosaico en este navegador.', invalidShare: 'Este enlace no contiene un mosaico válido.',
     jumpLbl: 'Saltar todas a la misma posición:', back10: '−10 s', fwd10: '+10 s', posLbl: 'Posición',
     retryFailed: n => '↻ Reintentar fallidas (' + n + ')',
     partialTip: 'La lista de publicaciones está incompleta. Usa Reintentar fallidas.',
@@ -240,7 +242,8 @@ const I18N = {
     syncing: 'Starting all together…',
     syncSkipped: n => n + ' not loaded yet; press Sync when they are ready.',
     volLbl: 'Volume',
-    shareBtn: '🔗 Copy link', shareCopied: 'Link copied.', sharePrompt: 'Copy this link:',
+    shareBtn: '🔗 Copy link', shareCopied: 'Link copied.', sharePrompt: 'Copy this link:', shareEmpty: 'Add a language before copying the link.',
+    saveShared: 'Save as my mosaic', sharedSaved: 'Mosaic saved in this browser.', sharedSaveFailed: 'This browser could not save the mosaic.', invalidShare: 'This link does not contain a valid mosaic.',
     jumpLbl: 'Jump all to the same position:', back10: '−10 s', fwd10: '+10 s', posLbl: 'Position',
     retryFailed: n => '↻ Retry failed (' + n + ')',
     partialTip: 'The publication list is incomplete. Use Retry failed.',
@@ -324,6 +327,7 @@ function collectionsFor() { return [
 const grid = document.getElementById('grid');
 const tiles = new Map(); // code -> entry
 const pendingRestore = new Map(); // saved/shared tiles that have not been mounted yet
+let sharedView = false;
 let ALL_SIGN_LANGS = [];
 
 // The publication the user chose for the whole mosaic. New tiles use it strictly, so a tile never falls back to "the first video".
@@ -335,7 +339,7 @@ function sanitizeSel(s) {
 function loadState() {
   try {
     const saved = JSON.parse(readStored(LS_KEY) || 'null');
-    if (saved && Array.isArray(saved.langs) && saved.langs.length) return saved;
+    if (saved && Array.isArray(saved.langs)) return saved;
   } catch (e) {}
   try { // migration from v1
     const old = JSON.parse(readStored('jwSignMosaic.langs.v1') || 'null');
@@ -343,11 +347,20 @@ function loadState() {
   } catch (e) {}
   return { langs: DEFAULT_CODES.map(c => ({ code: c })) };
 }
-function saveState() {
-  // want = the publication a tile was asked for but could not show; without it a reload would load the first video
+function snapshotLanguages() {
+  // want = the publication a tile was asked for but could not show; without it a reload would load the first video.
   const langs = [...tiles.values()].map(x => ({ code: x.code, coll: x.coll, prog: x.prog, want: x.want || '' }));
   for (const [code, descriptor] of pendingRestore) if (!tiles.has(code)) langs.push(descriptor);
-  writeStored(LS_KEY, JSON.stringify({ langs, sel: SEL, main: mainCode }));
+  return langs;
+}
+function saveState(explicit = false) {
+  if (sharedView && !explicit) return false;
+  const langs = snapshotLanguages();
+  return writeStored(LS_KEY, JSON.stringify({ langs, sel: SEL, main: mainCode }));
+}
+function setSharedView(shared) {
+  sharedView = shared;
+  document.getElementById('saveShared').hidden = !shared;
 }
 function updatePendingSelection(coll, key) {
   for (const [code, descriptor] of pendingRestore) pendingRestore.set(code, { ...descriptor, coll, prog: '', want: key });
@@ -1322,7 +1335,7 @@ async function addTile(lang) {
   });
   sel.addEventListener('change', async () => {
     const it = entry.items.find(x => x.naturalKey === sel.value);
-    if (it) SEL = { coll: entry.coll, key: normKey(it) };
+    // An individual choice changes only this tile, never the selection for all languages.
     if (entry.bulkManaged) { cancelBulkEntry(entry); entry.video.preload = 'auto'; }
     await loadTileProgram(entry, it);
   });
@@ -1848,8 +1861,8 @@ async function addCatalogLanguages() {
 }
 document.getElementById('addAll').addEventListener('click', addCatalogLanguages);
 document.getElementById('shareBtn').addEventListener('click', () => {
-  const list = [...tiles.values()];
-  if (!list.length) return;
+  const list = snapshotLanguages();
+  if (!list.length) { flashNotice(t('shareEmpty'), 5000); return; }
   const ref = list.find(x => x.prog || x.want) || list[0];
   const common = sanitizeSel(SEL); // the explicit global selection wins over individual overrides
   const refColl = common.key ? common.coll : ref.coll;
@@ -1861,14 +1874,24 @@ document.getElementById('shareBtn').addEventListener('click', () => {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => flashNotice(t('shareCopied'), 4000), fallback);
   else fallback();
 });
+document.getElementById('saveShared').addEventListener('click', () => {
+  if (!sharedView) return;
+  if (!saveState(true)) { flashNotice(t('sharedSaveFailed'), 5000); return; }
+  setSharedView(false);
+  history.replaceState(null, '', location.pathname + location.search);
+  flashNotice(t('sharedSaved'), 5000);
+});
 document.getElementById('retryFailed').addEventListener('click', retryFailed);
 document.getElementById('stopAdd').addEventListener('click', () => { bulkPaused = !bulkPaused; updateBulkButton(); requestBulkPump(); });
-function removeAllTiles() {
+function clearTiles() {
   mosaicGen++; stopAddingAll = true; // stop an Add-all loop that is still running
   pendingRestore.clear(); selectionGen++;
   for (const x of [...tiles.values()]) { if (x.bulkManaged) dropBulkEntry(x); cancelRetry(x); x.video.pause(); x.video.removeAttribute('src'); x.video.load(); x.tile.remove(); }
   tiles.clear(); audible = null; mainCode = ''; grid.classList.remove('featured'); cancelSync(); updateRetryUI();
-  updateCounter(); saveState(); refreshGlobalPicker(true); renderAddList();
+  updateCounter();
+}
+function removeAllTiles() {
+  clearTiles(); saveState(); refreshGlobalPicker(true); renderAddList();
 }
 document.getElementById('rmAll').addEventListener('click', () => {
   if (!tiles.size && !addingAll) return;
@@ -1911,6 +1934,7 @@ function applyI18n() {
   document.getElementById('rmAll').textContent = t('rmAll');
   updateRetryUI();
   document.getElementById('shareBtn').textContent = t('shareBtn');
+  document.getElementById('saveShared').textContent = t('saveShared');
   document.getElementById('capacityNote').textContent = t('capacity');
   document.getElementById('tVol').textContent = t('volLbl');
   document.getElementById('tJump').textContent = t('jumpLbl');
@@ -2001,14 +2025,25 @@ document.getElementById('fwd10').addEventListener('click', () => skipAll(10));
 // Do not periodically call play() on paused media: browsers cannot reliably distinguish a user pause from a background suspension.
 setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // verse loop: wrap at the next verse marker
 
-(async function init() {
-  applyI18n();
-  await loadCatalog();
-  const shared = parseShareHash(location.hash, collectionsFor().map(c => c[0]));
+let catalogReady = false;
+function readSharedMosaic() { return parseShareHash(location.hash, collectionsFor().map(c => c[0])); }
+window.addEventListener('hashchange', () => {
+  if (!catalogReady) return;
+  const shared = readSharedMosaic();
+  if (location.hash && !shared) { flashNotice(t('invalidShare'), 5000); return; }
+  restoreMosaic(shared, true);
+});
+async function restoreMosaic(shared, replace = false) {
+  if (replace) clearTiles();
+  setSharedView(!!shared);
   const state = shared || loadState();
   SEL = sanitizeSel(state.sel);
   if (shared && SEL.key) SEL.key = normKey({ naturalKey: SEL.key }); // old links may include a language-specific suffix
-  if (shared) history.replaceState(null, '', location.pathname + location.search); // the link is consumed once; later changes are saved normally
+  bibleUiLang = ''; pubsUiLang = ''; biblePickerEdited = false; gvReq++; gtReq++; globProgReq++;
+  globTouched = false; globExplicitProgram = null; globProgramMissing = false; globSearch.value = '';
+  document.getElementById('globColl').value = '';
+  document.getElementById('globProg').replaceChildren();
+  setAddPanel(false);
   let restored = restoredLanguages(state.langs, ALL_SIGN_LANGS);
   // Older saved states: a tile with no publication inside a collection where others play one was "not available", not "first video".
   if (!SEL.key) { const ref = restored.find(l => l.prog); if (ref) SEL = sanitizeSel({ coll: ref.coll, key: normKey({ naturalKey: ref.prog }) }); }
@@ -2037,7 +2072,15 @@ setInterval(() => { for (const x of tiles.values()) loopVerse(x); }, 100); // ve
     const verse = passage && +document.getElementById('gBook').value === passage.book && +document.getElementById('gChap').value === passage.chapter ? passage.verse : 0;
     await fillGlobalVerses(verse);
   }
+  if (gen0 !== mosaicGen) return;
   if (!shared && state.main && validLanguageCode(state.main)) setMainTile(state.main);
+  if (!restored.length) { updateCounter(); refreshGlobalPicker(true); renderAddList(); }
+}
+(async function init() {
+  applyI18n();
+  await loadCatalog();
+  catalogReady = true;
+  await restoreMosaic(readSharedMosaic());
 })();
 </script>
 </body>
