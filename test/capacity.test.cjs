@@ -104,7 +104,7 @@ test('sorting keeps every tile, none removed',()=>{
 
 // --- global apply resolves all tiles in parallel with bounded concurrency ---
 test('apply-to-all resolves tiles in parallel, not one by one',()=>{
-  const apply=script.match(/globApply'\)\.addEventListener\('click', async \(\) => \{[\s\S]*?\n\}\);/)[0];
+  const apply=script.match(/async function applyMosaicSelection\(chosen = null\) \{[\s\S]*?\n\}\n/)[0];
   assert.match(apply,/Promise\.all/,'waits a pool of workers');
   assert.match(apply,/Math\.min\(6, queue\.length\)/,'bounded concurrency pool');
   assert.doesNotMatch(apply,/setTimeout/,'no artificial per-tile delay');

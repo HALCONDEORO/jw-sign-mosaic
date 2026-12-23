@@ -103,6 +103,7 @@ function syncWorld(videos){
     document:{getElementById:()=>notice},t:(k)=>k==='syncSkipped'?(n=>'skipped '+n):k,tiles:new Map()});
   vm.runInContext([
     grab(/function activeVideos\([^\n]*/),
+    grab(/function normKey\([^\n]*/),
     grab(/function syncTarget\([\s\S]*?\n}/),
     grab(/function waitReady\([\s\S]*?\n}/),
     grab(/function seekTo\([\s\S]*?\n}/),
@@ -113,7 +114,7 @@ function syncWorld(videos){
     grab(/function snapshotOf\([^\n]*/),
     grab(/function stillValid\(s\) \{[\s\S]*?\n}/),
     grab(/function entryOf\([^\n]*/),
-    grab(/async function startTogether\(\) \{[\s\S]*?\n}/),
+    grab(/async function startTogether\(selection = null\) \{[\s\S]*?\n}/),
     grab(/function onTilePause\([\s\S]*?\n}\n/),
     'SYNC_TIMEOUTS.ready=80;SYNC_TIMEOUTS.seek=80;SYNC_TIMEOUTS.settle=80;',
   ].join('\n'),c);
@@ -202,6 +203,27 @@ test('new tile arriving unmuted at volume .8 with master .3 keeps .8 and silence
   assert.equal(n.volume,0.8,'native volume not overwritten');assert.equal(w.run('masterVol'),0.8);assert.equal(w.slider.value,0.8);
   assert.equal(a.muted,true);assert.equal(b.muted,true);assert.equal(n.muted,false);assert.equal(a.volume,0.8);
 });
+test('Apply synchronisation starts only the exact result, not another tile or a previous source',async()=>{
+  const a=new FV(),b=new FV(),other=new FV();const w=syncWorld([a,b,other]);
+  for(const [i,key] of ['pub-a_LSE_1_VIDEO','provider-other-key','pub-a_LSE_2_VIDEO'].entries()) {
+    const x=w.c.tiles.get('L'+i);x.coll='Music';x.prog=key;
+    if(i===1)x.items=[{naturalKey:key,agnostic:'pub-a_1_VIDEO'}];
+  }
+  w.c.tiles.get('L1').code='ASL';w.c.tiles.get('L1').coll='Movies';
+  await w.run("startTogether({coll:'Music',key:'pub-a_1_VIDEO',alternatives:new Map([['ASL','Movies']])})");
+  assert.deepEqual([a,b,other].map(v=>v.played),[1,1,0]);
+  assert.equal(a.currentTime,b.currentTime);
+});
+
+test('Apply synchronisation discloses blocked playback without abandoning the other videos',async()=>{
+  const blocked=new FV(),allowed=new FV();const w=syncWorld([blocked,allowed]);
+  for(const x of w.c.tiles.values()){x.coll='BIBLE';x.prog='bible_43_3_16';x.startAt=20;}
+  blocked.play=()=>Promise.reject(Object.assign(Error('requires a gesture'),{name:'NotAllowedError'}));
+  await w.run("startTogether({coll:'BIBLE',key:'bible_43_3_16'})");
+  assert.equal(allowed.played,1);assert.equal(allowed.currentTime,20);assert.equal(blocked.played,0);
+  assert.match(w.notice.textContent,/playBlocked/);
+});
+
 test('native mute of the audible tile silences all; native volume change moves the slider',()=>{
   const w=volWorld();const a=new FV({muted:false,volume:0.3}),b=new FV({muted:true});
   const ents=[a,b].map(mkEntry);ents.forEach((e,i)=>w.c.tiles.set('L'+i,e));w.run('audible=tiles.get("L0")');
@@ -247,6 +269,18 @@ test('category deduplication is in flight only; success and failure both allow a
   assert.equal(calls, 3);
   assert.ok((await pair()).every(items => !items.failed));
   assert.equal(calls, 4);
+});
+
+test('one shared retry uses the same public category with its explicit page size on a fetch failure',async()=>{
+  const calls=[];
+  const c=listWorld(url=>{
+    calls.push(url);
+    if (!url.endsWith('&limit=500')) throw new TypeError('Failed to fetch');
+    return {category:{media:[vid('exact')]}};
+  });
+  const both=await Promise.all([c.fetchCollection('LSE','X'),c.fetchCollection('LSE','X')]);
+  assert.deepEqual(calls,['A/categories/LSE/X?detailed=1&clientType=www','A/categories/LSE/X?detailed=1&clientType=www&limit=500']);
+  assert.ok(both.every(items=>items[0].naturalKey==='exact'));
 });
 
 test('fetchCollection: top-level failure is failed, genuinely empty is not',async()=>{
@@ -428,7 +462,7 @@ test('Apply replaces the queued restoration target before unmounted languages st
   vm.runInContext(grab(/function updatePendingSelection\([\s\S]*?\n}\n/),c);c.updatePendingSelection('BIBLE','bible_19_23_3');
   assert.equal(first.want,'bible_19_23_2','mounted tiles are handled by the existing Apply worker');
   assert.deepEqual(JSON.parse(JSON.stringify([...pendingRestore.values()])),['ASL','LSM'].map(code=>({code,prog:'',coll:'BIBLE',want:'bible_19_23_3'})));
-  assert.match(script,/updatePendingSelection\(coll, nk\); saveState\(\)/);
+  assert.match(script,/updatePendingSelection\(coll, nk, alternatives\); saveState\(\)/);
   assert.match(script,/const l = pendingRestore\.get\(code\);[\s\S]{0,220}await addTile/);
 });
 test('sanitizeSel rejects junk',()=>{
@@ -1517,12 +1551,16 @@ test('numeric NWT index covers every configured chapter and its omission map is 
     assert.ok(verses.every(v=>v>0&&v<=counts[b-1][c-1]));
   }
 });
-test('typing or picking a Bible result prepares an exact reference without applying it',()=>{
+test('typing does not apply; choosing a Bible result updates exact selectors and starts via the selected key',()=>{
   assert.match(html,/id="globalQuery"[^>]*aria-controls="globalSearchResults"/);
-  assert.match(script,/searchField\.addEventListener\('input',[\s\S]*?globalSearchPick = null/);
-  assert.match(script,/apply\.disabled = searchActive \? !picked/);
-  assert.match(script,/if \(searching && !globalSearchPick\) return;/);
-  assert.match(script,/const nk = chosen\?\.key \|\|/);
+  const typing=script.match(/searchField\.addEventListener\('input', \(\) => \{[\s\S]*?\n}\);/)[0];
+  assert.doesNotMatch(typing,/applyMosaicSelection|startTogether/);
+  const apply=grab(/async function applyMosaicSelection\([\s\S]*?\n}\n/);
+  assert.match(apply,/const nk = chosen\?\.key \|\|/);
+  assert.match(apply,/getElementById\('globColl'\)\.value = coll/);
+  assert.match(apply,/if \(isBible\) \{ biblePickerEdited = true; bibleUiLang = ''; \}/);
+  assert.match(apply,/void refreshGlobalPrograms\(nk\)/);
+  assert.match(apply,/if \(playRequest === syncGen\) void startTogether\(\{coll,key:nk,alternatives\}\)/);
 });
 
 test('named opening remains disabled until startup has begun restoring the default',()=>{
@@ -1554,10 +1592,10 @@ test('playback readiness counts each selected language once and distinguishes em
   assert.match(html,/id="playbackReadiness" role="status" aria-atomic="true"/);
 });
 
-test('global search and selectors preserve the draft and name the active Apply mode',()=>{
-  assert.match(script,/function useGlobalMenus\(\) \{ globalApplySource = 'menus'; showSearchResults = false; \}/);
+test('selector Apply remains a separate, non-playing action with the search draft still visible',()=>{
+  assert.match(script,/function useGlobalMenus\(\) \{ showSearchResults = false; \}/);
   assert.match(script,/gVerse'\)\.addEventListener\('change', \(\) => \{[^\n]+useGlobalMenus\(\);/);
-  assert.match(script,/apply\.setAttribute\('aria-label',t\(labels\[1\]\)\)/);
-  assert.match(script,/\['applyTyped','applyTypedAll'\].+\['applyResult','applyResultAll'\].+\['applyMenus','applyMenusAll'\]/);
+  const applyButton=script.match(/getElementById\('globApply'\)\.addEventListener\('click', \(\) => \{[\s\S]*?\n}\);/)[0];
+  assert.match(applyButton,/void applyMosaicSelection\(\)/);
   assert.match(html,/id="tForAll" for="globColl"/);
 });

@@ -9,7 +9,7 @@ function ctx(extra={}) {
     renderGlobalSearch:()=>{},queueGlobalSearchRender:()=>{},
     BIBLE_NAMES:{en:['Genesis'],es:['Génesis']},parseTypedBibleCitation:q=>q==='Gen 1:1'?{passage:{book:1,chapter:1,verse:1}}:q==='Gen 1:32'?{nonexistent:true}:{}, bibleLabel:({book,chapter,verse})=>`${book}/${chapter}/${verse}`,bibleKey:(book,ch,v)=>`bible_${book}_${ch}_${v}`,
     PUBS:[['demo',[1,17],'Draft Book','Libro de prueba']],pubName:()=> 'Libro de prueba',t:()=> 'Vídeo',...extra});
-  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','pubKey','parsePubKey','publicationSearchKey','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchBatch','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>n==='normKey'?script.match(/^function normKey[^\n]*/m)[0]:f(n)).join('\n'),c);
+  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','pubKey','parsePubKey','publicationSearchKey','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>n==='normKey'?script.match(/^function normKey[^\n]*/m)[0]:f(n)).join('\n'),c);
   return c;
 }
 
@@ -26,6 +26,13 @@ test('one query can return a Bible reference, publications, or a video regardles
   assert.equal(c.localSearchRows('demo #17').length,0);
 });
 
+test('numeric search terms never match fragments of unrelated chapter, verse or year numbers',()=>{
+  const c=ctx();
+  assert.equal(c.searchScore({label:'2019-08 | Segunda visita (Juan 5:28, 29)'},'Juan 1:2'),-1);
+  assert.equal(c.searchScore({label:'2020-01 | Ejemplo (Juan 1:2)'},'Juan 1:2'),1);
+  assert.equal(c.searchScore({label:'Canción 1310'},'131'),-1);
+});
+
 test('dedupe requires stable identity; a signed source can set the route without losing the translated title',()=>{
   const c=ctx();
   const rows=c.groupSearchVideos([
@@ -39,6 +46,17 @@ test('dedupe requires stable identity; a signed source can set the route without
   assert.deepEqual(plain(c.searchVideoMatch(rows[0],'título alternativo')),{coll:'Music',key:'same',label:'Título alternativo',priority:2,rank:3});
   const match=c.uniqueSearchTargets([{coll:'News',key:'pub-demo_17_VIDEO',rank:2},{coll:'Music',key:'pub-other_17_VIDEO',rank:2},{coll:'PUBS',key:'pub_demo_2',rank:3}]);
   assert.deepEqual(plain(match.map(x=>x.key)),['pub_demo_2','pub-other_17_VIDEO']);
+});
+
+test('an exact video uses its confirmed section in each selected language, never a same-title substitute',()=>{
+  const c=ctx();
+  const rows=c.groupSearchVideos([
+    {coll:'News',key:'shared',label:'Match',catalogue:'LSE',priority:2},
+    {coll:'Music',key:'shared',label:'Other language',catalogue:'ASL',priority:2},
+    {coll:'Movies',key:'different',label:'Match',catalogue:'BSL',priority:2},
+  ]);
+  const result=c.searchVideoMatch(rows[0],'Match');
+  assert.equal(result.coll,'News');assert.deepEqual(plain([...result.alternatives]),[['ASL','Music']]);
 });
 
 test('cold catalogue loading is bounded, a partial source can retry, and other results stay usable',async()=>{
@@ -75,12 +93,16 @@ test('truncated catalogues and failed children remain partial, while known title
   assert.deepEqual(plain(r),{out:[{coll:'News',key:'a-1_VIDEO',label:'Title',ref:'',year:''}],partial:true,unlistedChildren:0});
 });
 
-test('search is lazy and staging a result never touches the active selection or playback',()=>{
+test('only a chosen search result commits; its exact label replaces the query and controls remain available',()=>{
   assert.equal((html.match(/id="globalQuery"/g)||[]).length,1);
-  assert.doesNotMatch(html,/id="(?:globSearch|gCitation)"/);
-  const stage=f('stageGlobalSearch');
-  assert.match(stage,/globalSearchPick = \{ coll:result\.coll, key:result\.key, label:result\.label, origin/);
-  assert.doesNotMatch(stage,/\b(?:SEL|saveState|fillPrograms|updatePendingSelection)\b/);
+  assert.doesNotMatch(html,/id="(?:globSearch|gCitation|globalSearchToggle)"/);
+  const calls=[], field={value:'Juan'}, c=vm.createContext({searchField:field,showSearchResults:true,searchRenderKey:'old',
+    stagedSearchLabel:r=>r.label,pauseSearchCatalog:()=>calls.push('pause'),applyMosaicSelection:r=>calls.push(r.key),
+    renderGlobalSearch:()=>calls.push('render'),document:{getElementById:id=>({focus:()=>calls.push(id)})}});
+  vm.runInContext(f('chooseGlobalResult'),c);
+  c.chooseGlobalResult({coll:'BIBLE',key:'bible_43_1_2',label:'Juan 1:2'});
+  assert.equal(field.value,'Juan 1:2');assert.equal(c.showSearchResults,false);
+  assert.deepEqual(calls,['pause','bible_43_1_2','render','globColl']);
   assert.equal((script.match(/void loadSearchCatalog\(LANG\)/g)||[]).length,1);
   assert.doesNotMatch(f('loadSearchCatalog'),/searchField|sessionStorage|localStorage/);
 });
@@ -115,7 +137,7 @@ test('official full-text URL safely encodes only the current query on link activ
 });
 
 
-test('batches include only the reference and selected catalogues, then resume without refetching',async()=>{
+test('one search covers every section of only the reference and selected catalogues without refetching',async()=>{
   const requests=[];
   const c=ctx({tiles:new Map([['LSE',{}],['ISL',{}],['ASL',{}],['DGS',{}],['LSF',{}]]),pendingRestore:new Map([['BSL',{}]]),fetchCategoryJSON:async (code,key)=>{
     requests.push(`${code}/${key}`);
@@ -123,9 +145,10 @@ test('batches include only the reference and selected catalogues, then resume wi
   }});
   const state=c.getSearchCatalog('es');assert.equal(c.searchCoverage(state).started,false);
   assert.deepEqual(plain(state.codes),['S','LSE','ISL','ASL','DGS','LSF','BSL']);
-  await c.loadSearchCatalog('es');assert.equal(requests.length,15);assert.equal(c.searchCoverage(state).complete,3);assert.equal(c.searchCoverage(state).pending,true);
+  await c.loadSearchCatalog('es');assert.equal(requests.length,21);assert.equal(c.searchCoverage(state).complete,7);assert.equal(c.searchCoverage(state).pending,false);
   assert.equal(c.globalSearchRows('solo en italiano',state)[0].source,'ISL');
-  await c.loadSearchCatalog('es');assert.equal(requests.length,21);assert.equal(c.searchCoverage(state).complete,7);assert.equal(c.searchCoverage(state).pending,false);assert.equal(new Set(requests).size,21);
+  assert.deepEqual(requests.slice(0,6),['S/News','LSE/News','S/Music','LSE/Music','S/Movies','LSE/Movies']);
+  await c.loadSearchCatalog('es');assert.equal(requests.length,21);assert.equal(new Set(requests).size,21);
   c.tiles.delete('ISL');const without=c.getSearchCatalog('es');assert.equal(c.searchCoverage(without).complete,6);assert.equal(c.globalSearchRows('solo en italiano',without).length,0);
   c.LANG='en';await c.loadSearchCatalog('en');assert.equal(requests.length,24,'only newly needed English reference source');
   assert(!requests.some(s=>s.startsWith('UNSELECTED/')));
@@ -145,17 +168,37 @@ test('a language removed during a batch does not start queued catalogue requests
 });
 
 
-test('data saver and normal both start with selected languages, with different strict request budgets',()=>{
+test('one request to search runs past the old batch limit, including with Data Saver',async()=>{
   const sections=['VODProgramsEvents','VODMusicVideos','StudioMonthlyPrograms',...Array.from({length:12},(_,i)=>'Section'+i)];
-  const c=ctx({tiles:new Map([['ISG',{}],['ASL',{}]]),collectionsFor:()=>sections.map(k=>[k,k])});
-  const state=c.getSearchCatalog('es');
-  for(const [saveData,expected] of [[true,6],[false,15]]) {
-    const jobs=c.searchBatch(state,false,{saveData,first:true});
-    assert.equal(jobs.length,expected);
-    assert.deepEqual([...new Set(jobs.map(j=>j.code))],['ISG','ASL']);
-    assert.deepEqual(plain(jobs.slice(0,2).map(j=>j.coll)),['VODProgramsEvents','VODProgramsEvents']);
-    assert(jobs.find(j=>j.code==='ISG'&&j.coll==='VODMusicVideos'));
+  for(const [saveData,expected] of [[true,1],[false,3]]) {
+    const requests=[];let active=0,max=0;
+    const c=ctx({navigator:{connection:{saveData}},tiles:new Map([['ISG',{}],['ASL',{}]]),collectionsFor:()=>sections.map(k=>[k,k]),fetchCategoryJSON:async(code,key)=>{
+      requests.push(`${code}/${key}`);active++;max=Math.max(max,active);
+      await new Promise(r=>setTimeout(r,1));active--;
+      return {category:{key,media:[media(`${code}-${key}-1`,'Late ' + key)]}};
+    }});
+    await c.loadSearchCatalog('es');
+    assert.equal(max,expected);assert.equal(requests.length,60);
+    assert.equal(c.searchCoverage(c.getSearchCatalog('es')).pending,false);
+    assert.equal(c.globalSearchRows('Late Section11',c.getSearchCatalog('es')).length,4);
   }
+});
+
+test('Pause stops the remaining queue, preserves results, and resumes without duplicate requests',async()=>{
+  const requests=[];
+  const c=ctx({navigator:{connection:{saveData:true}},fetchCategoryJSON:async(code,key)=>{
+    requests.push(`${code}/${key}`);
+    if(requests.length===2)c.pauseSearchCatalog();
+    return {category:{key,media:[media(`${code}-${key}-1`,'Candidate ' + key)]}};
+  }});
+  const state=c.getSearchCatalog('es');
+  await c.loadSearchCatalog('es');
+  assert.equal(state.paused,true);assert.equal(c.searchCoverage(state).pending,true);
+  assert.equal(c.globalSearchRows('Candidate News',state).length,2);
+  assert.equal(requests.length,2);
+  await c.loadSearchCatalog('es');
+  assert.equal(state.paused,false);assert.equal(c.searchCoverage(state).pending,false);
+  assert.equal(requests.length,6);assert.equal(new Set(requests).size,6);
 });
 
 test('a 404 listing is terminal for the visit, whereas temporary failures remain retryable',async()=>{
