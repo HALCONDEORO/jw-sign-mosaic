@@ -1859,6 +1859,10 @@ let showSearchResults = false, selectedResultLabel = '';
 let lastSearchMatches = [], searchRenderKey = '';
 const searchCatalogs = new Map(), searchSectionStore = new Map(), pendingSearchSections = [];
 let activeSearchSections = 0, searchDataRevision = 0;
+const SEARCH_CANCELLED = new Error('Search work no longer needed');
+function searchCodeWanted(code) {
+  return currentSearchCodes(LANG).includes(code);
+}
 function useGlobalMenus() { showSearchResults = false; }
 function activePublicationSelector() {
   const gp = document.getElementById('globProg'), pub = document.getElementById('gPub');
@@ -1873,7 +1877,7 @@ function searchVideoRows(items, coll) {
     return [{ coll, key, label:m.title, ref:ref || '', year:year || '' }];
   });
 }
-async function readSearchVideoSection(code, coll) {
+async function readSearchVideoSection(code, coll, stillWanted = () => true) {
   let data;
   try { data = await fetchCategoryJSON(code,coll); }
   catch (error) {
@@ -1887,6 +1891,7 @@ async function readSearchVideoSection(code, coll) {
   for (const sub of category.subcategories || []) {
     if (Array.isArray(sub.media) && (sub.media.length || sub.mediaCount === 0)) out.push(...searchVideoRows(sub.media, coll));
     else if (typeof sub.key === 'string' && /^[A-Za-z0-9_-]+$/.test(sub.key) && sub.key !== coll) {
+      if (!stillWanted()) throw SEARCH_CANCELLED; // do not start a child request for a dropped language
       try {
         const child = await fetchCategoryJSON(code, sub.key);
         if (!child.category || child.category.key !== sub.key) throw new Error('Unexpected subcategory');
@@ -1924,8 +1929,9 @@ function searchConcurrency() {
 function pumpSearchSections() {
   while (activeSearchSections < searchConcurrency() && pendingSearchSections.length) {
     const {code,coll,resolve,reject} = pendingSearchSections.shift();
+    if (!searchCodeWanted(code)) { reject(SEARCH_CANCELLED); continue; }
     activeSearchSections++;
-    void readSearchVideoSection(code,coll).then(resolve,reject).finally(() => { activeSearchSections--; pumpSearchSections(); });
+    void readSearchVideoSection(code,coll,() => searchCodeWanted(code)).then(resolve,reject).finally(() => { activeSearchSections--; pumpSearchSections(); });
   }
 }
 function scheduleSearchSection(code,coll) {
@@ -1942,6 +1948,7 @@ function loadSearchJob(job) {
         }
         job.result = listing;
       } catch (e) {
+        if (e === SEARCH_CANCELLED) return SEARCH_CANCELLED; // a change of context is not a failed catalogue
         job.result = {out:job.result?.out || [],partial:true};
       } finally {
         job.promise = null; searchDataRevision++; queueGlobalSearchRender();
@@ -1971,7 +1978,7 @@ async function loadSearchCatalog(lang,retry = false) {
     while (queue.length && !state.paused && lang === LANG) {
       const job = queue.shift();
       if (!currentSearchCodes(lang).includes(job.code) || (!retry && job.result)) continue;
-      await loadSearchJob(job);
+      if (await loadSearchJob(job) === SEARCH_CANCELLED) queue.unshift(job); // resume if it became wanted again
     }
   };
   await Promise.all(Array.from({length:Math.min(searchConcurrency(),queue.length)},worker));
