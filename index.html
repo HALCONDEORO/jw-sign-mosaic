@@ -276,6 +276,7 @@ const I18N = {
     globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
     counter: n => n + ' lenguas seleccionadas',
     loading: 'Cargando…', retrying: 'Reintentando…',
+    slowLoading: 'La carga está tardando. El vídeo sigue intentando cargar.',
     slowMsg: 'Sigue sin cargar. Toca aquí para reintentar.',
     bibleColl: 'Biblia: libro, capítulo y versículo', pubsColl: 'Publicaciones (libros y folletos)', pubLbl: 'Publicación', trackLbl: 'Vídeo', wholeChapter: 'Capítulo completo', bookLbl: 'Libro', chapLbl: 'Capítulo', verseLbl: 'Versículo',
     noEquiv: 'Esta publicación no está disponible en esta lengua.',
@@ -330,6 +331,7 @@ const I18N = {
     globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
     counter: n => n + ' languages selected',
     loading: 'Loading…', retrying: 'Retrying…',
+    slowLoading: 'Still loading. The video is taking longer than usual.',
     slowMsg: 'Still not loading. Tap here to retry.',
     bibleColl: 'Bible: book, chapter and verse', pubsColl: 'Publications (books and brochures)', pubLbl: 'Publication', trackLbl: 'Video', wholeChapter: 'Whole chapter', bookLbl: 'Book', chapLbl: 'Chapter', verseLbl: 'Verse',
     noEquiv: 'This publication is not available in this language.',
@@ -563,12 +565,12 @@ function pumpMediaRetries() {
     void task().catch(() => {}).finally(() => { mediaRetryActive--; done(); pumpMediaRetries(); });
   }
 }
-function reloadFailedMedia(x,src,generation) {
+function reloadFailedMedia(x,src,generation,automatic = false) {
   return new Promise(done => {
     const task = async () => {
       const v = x.video;
       const current = () => tiles.get(x.code) === x && v.src === src && x.retryGeneration === generation && !x.tile.classList.contains('novideo');
-      if (!current() || (!v.paused && !v.error && v.readyState >= 2)) return;
+      if (!current() || (automatic && v.error?.code !== 2) || (!v.paused && !v.error && v.readyState >= 2)) return;
       x.shouldPlay = false; x.resumeAfterSwap = false;
       setStatus(x, 'loading');
       v.load(); if (x.armWatchdog) x.armWatchdog();
@@ -584,13 +586,13 @@ function scheduleRetry(x, ms) { // one automatic reload, dropped when the tile o
   x.retryTimer = setTimeout(() => {
     x.retryTimer = null;
     if (tiles.get(x.code) !== x || x.video.src !== src || x.retryGeneration !== generation) return;
-    void reloadFailedMedia(x,src,generation);
+    void reloadFailedMedia(x,src,generation,true);
   }, ms);
 }
 function maybeRetryMedia(x) {
   const v = x.video;
-  // A lost network request or an initial stall can recover. Never loop on a decoder/format error.
-  if (x.autoRetryUsed || !v.src || x.tile.classList.contains('novideo') || (v.error && v.error.code !== 2)) return false;
+  // A slow initial load may still have a healthy connection. Only a confirmed MediaError.NETWORK may automatically reload.
+  if (x.autoRetryUsed || !v.src || x.tile.classList.contains('novideo') || v.error?.code !== 2) return false;
   x.autoRetryUsed = true;
   setStatus(x, 'retrying');
   scheduleRetry(x, 3000);
@@ -1665,7 +1667,8 @@ async function addTile(lang) {
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
       if (video.src && !video.error && video.readyState < (entry.bulkManaged && video.preload === 'metadata' ? 1 : 2) && !tile.classList.contains('novideo')) {
-        if (!maybeRetryMedia(entry)) setStatus(entry, 'slowMsg', undefined, true);
+        // A deadline is a hint to the user, not permission to cancel a healthy but slow download.
+        setStatus(entry, 'slowLoading');
       }
     }, 12000);
   };
