@@ -81,7 +81,9 @@
   #globalSearchResults button:focus-visible { outline-offset:-2px; }
   #globalSearchResults button:hover { background:#21262d; }
   #globalSearchResults button small { display:block; color:var(--muted); margin-top:2px; }
-  #globalSearchRetry, #globalSearchPause { margin:4px; }
+  #globalSearchRetry, #globalSearchPause, #globalSearchMore { margin:4px; }
+  #globalSearchResults li:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  #globalSearchMore[aria-disabled="true"] { color:var(--muted); }
   #globalSearchCoverage { margin:4px; }
   #globalSearchCoverage summary { cursor:pointer; min-height:26px; padding:4px 0; }
   #globalSearchCoverageList { margin:3px 0; max-height:84px; overflow:auto; overflow-wrap:anywhere; }
@@ -233,6 +235,7 @@
     <div id="globalSearchPanel" hidden>
       <p id="globalSearchStatus" role="status" aria-atomic="true"></p>
       <ul id="globalSearchResults"></ul>
+      <button id="globalSearchMore" type="button" aria-describedby="globalSearchLimit" hidden></button>
       <p id="globalSearchLimit"></p>
       <details id="globalSearchCoverage" hidden><summary id="globalSearchCoverageSummary"></summary><p id="globalSearchCoverageList"></p></details>
       <button id="globalSearchPause" type="button" hidden></button>
@@ -263,7 +266,7 @@ const I18N = {
   es: {
     presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
     citationMissing: 'Ese versículo no existe.', searchResultAction: name => 'Mostrar y reproducir: ' + name,
-    searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Elige un resultado para mostrarlo y reproducirlo. Busca citas y títulos, no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones sin buscar en estas lenguas.', searchPaused: 'Búsqueda en pausa. Aún quedan secciones por buscar.', searchPause: 'Pausar búsqueda', searchResume: 'Continuar búsqueda', searchPrompt: 'Pulsa Buscar para recorrer todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchLimit: 'Primeros 24 resultados. Añade palabras para afinar.', searchRetry: 'Reintentar secciones',
+    searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Elige un resultado para mostrarlo y reproducirlo. Busca citas y títulos, no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones sin buscar en estas lenguas.', searchPaused: 'Búsqueda en pausa. Aún quedan secciones por buscar.', searchPause: 'Pausar búsqueda', searchResume: 'Continuar búsqueda', searchPrompt: 'Pulsa Buscar para recorrer todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchMore: n => `Mostrar ${n} más`, searchShown: (shown,total) => `Mostrando ${shown} de ${total}`, searchAllShown: 'Todos los resultados visibles', searchRetry: 'Reintentar secciones',
     readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
@@ -318,7 +321,7 @@ const I18N = {
   en: {
     presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
     citationMissing: 'That verse does not exist.', searchResultAction: name => 'Show and play: ' + name,
-    searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'Choose a result to show and play it. Searches references and titles, not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched in these languages.', searchPaused: 'Search paused. Some sections still have to be searched.', searchPause: 'Pause search', searchResume: 'Resume search', searchPrompt: 'Press Search to look through every video section.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchLimit: 'First 24 results. Add words to narrow the list.', searchRetry: 'Retry sections',
+    searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'Choose a result to show and play it. Searches references and titles, not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched in these languages.', searchPaused: 'Search paused. Some sections still have to be searched.', searchPause: 'Pause search', searchResume: 'Resume search', searchPrompt: 'Press Search to look through every video section.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchMore: n => `Show ${n} more`, searchShown: (shown,total) => `Showing ${shown} of ${total}`, searchAllShown: 'All results shown', searchRetry: 'Retry sections',
     readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
@@ -1856,7 +1859,72 @@ const searchStatus = document.getElementById('globalSearchStatus');
 const searchPanel = document.getElementById('globalSearchPanel');
 const searchResults = document.getElementById('globalSearchResults');
 let showSearchResults = false, selectedResultLabel = '';
-let lastSearchMatches = [], searchRenderKey = '';
+const SEARCH_ROWS_FIRST = 24, SEARCH_ROWS_STEP = 100;
+const searchMoreButton = document.getElementById('globalSearchMore');
+const searchRowData = new WeakMap(); // <li> -> {id,result}
+let lastSearchMatches = [], searchRenderKey = '', searchRowLabels = new Map();
+let searchRowLimit = SEARCH_ROWS_FIRST, searchRowScope = '';
+
+function searchRowId(result) {
+  return JSON.stringify([result.coll,result.source,result.key,result.label,searchRowLabels.get(result),t('searchResultAction')(result.label)]);
+}
+
+function createSearchRow(id,result) {
+  const li = document.createElement('li'), button = document.createElement('button'), origin = document.createElement('small'), row = {id,result};
+  button.type = 'button'; button.textContent = result.label; origin.textContent = searchRowLabels.get(result);
+  button.append(origin);
+  button.setAttribute('aria-label',t('searchResultAction')(result.label) + ' · ' + origin.textContent);
+  button.addEventListener('click',() => chooseGlobalResult(row.result));
+
+  li.append(button); searchRowData.set(li,row);
+  return li;
+}
+
+function renderSearchRows(start = 0) {
+  // Unchanged rows keep their node, so a refresh with 1000 rows open is not a rebuild.
+  const rows = lastSearchMatches.slice(start,searchRowLimit).map(result => [searchRowId(result),result]);
+  const wanted = new Set(rows.map(([id]) => id)), spare = new Map();
+  for (const li of [...searchResults.children].slice(start)) {
+    const id = searchRowData.get(li)?.id;
+    if (wanted.has(id) && !spare.has(id)) spare.set(id,li); else li.remove();
+  }
+  let next = searchResults.children[start] || null;
+  for (const [id,result] of rows) {
+    const li = spare.get(id) || createSearchRow(id,result);
+    spare.delete(id); searchRowData.get(li).result = result;
+
+    if (li === next) next = li.nextElementSibling; else searchResults.insertBefore(li,next);
+  }
+  renderSearchMore();
+}
+
+function renderSearchMore() {
+  const total = lastSearchMatches.length, shown = Math.min(searchRowLimit,total), left = total - shown;
+  searchMoreButton.hidden = !left && document.activeElement !== searchMoreButton; // never hide it while focused
+  searchMoreButton.setAttribute('aria-disabled',String(!left));
+  setText(searchMoreButton,left ? t('searchMore')(Math.min(SEARCH_ROWS_STEP,left)) : t('searchAllShown'));
+  setText(document.getElementById('globalSearchLimit'),total > SEARCH_ROWS_FIRST ? t('searchShown')(shown,total) : '');
+}
+
+function revealSearchRows(event) {
+  const from = searchRowLimit;
+  if (from >= lastSearchMatches.length) return;
+
+  searchRowLimit += SEARCH_ROWS_STEP;
+  renderSearchRows(from);
+  if (event.detail) return; // pointer: leave focus on the control, including on the final reveal
+  // Keyboard/AT: focus the row, not its button, so a repeated or held Enter cannot start playback.
+  const li = searchResults.children[from];
+  li.tabIndex = -1; li.focus();
+}
+
+searchMoreButton.addEventListener('click',revealSearchRows);
+searchMoreButton.addEventListener('blur',renderSearchMore);
+document.getElementById('globalSearchResults').addEventListener('keydown',event => {
+  const li = event.key === 'Home' ? searchResults.firstElementChild : event.key === 'End' ? searchResults.lastElementChild : null;
+  if (!li || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault(); li.firstElementChild.focus(); // End, Tab reaches "more" without crossing every row
+});
 const searchCatalogs = new Map(), searchSectionStore = new Map(), pendingSearchSections = [];
 let activeSearchSections = 0, searchDataRevision = 0;
 const SEARCH_CANCELLED = new Error('Search work no longer needed');
@@ -2157,7 +2225,7 @@ function renderGlobalSearch() {
   const q = searchField.value.trim(), state = getSearchCatalog(LANG);
   const submit = document.getElementById('globalSearchSubmit');
   setText(submit,t('searchAction')); submit.disabled = !q;
-  if (searchPanel.hidden) { lastSearchMatches = []; searchRenderKey = ''; return; }
+  if (searchPanel.hidden) { lastSearchMatches = []; searchRenderKey = searchRowScope = ''; searchRowLimit = SEARCH_ROWS_FIRST; searchResults.replaceChildren(); renderSearchMore(); return; }
   const coverage = searchCoverage(state), ref = parseTypedBibleCitation(q);
   const statusKind = coverage.loading && !state.paused ? 'searchLoading' : state.paused && coverage.pending ? 'searchPaused' : !coverage.started ? 'searchPrompt' : coverage.pending ? 'searchPending' : '';
   const pause = document.getElementById('globalSearchPause');
@@ -2178,18 +2246,11 @@ function renderGlobalSearch() {
   setText(document.getElementById('globalSearchCoverageList'),coverage.byCode.map(({code,complete,failed,unlisted,total}) => (code === 'S' ? 'ES' : code === 'E' ? 'EN' : code) + ' ' + complete + '/' + total + (failed ? ' ('+t('searchFailedSections')(failed)+')' : '') + (unlisted ? ' ('+t('searchUnlistedShort')(unlisted)+')' : '')).join(' · '));
   if (searchResults.contains(document.activeElement)) return; // keep keyboard focus until the result is chosen or left
   searchRenderKey = stamp;
+  const scope = JSON.stringify([LANG,q]);
+  if (scope !== searchRowScope) { searchRowScope = scope; searchRowLimit = SEARCH_ROWS_FIRST; }
   lastSearchMatches = matches;
-  searchResults.replaceChildren();
-  const originLabels = searchOriginLabels(lastSearchMatches);
-  for (const result of lastSearchMatches.slice(0,24)) {
-    const li = document.createElement('li'), button = document.createElement('button'), origin = document.createElement('small');
-    button.type = 'button'; button.textContent = result.label; origin.textContent = originLabels.get(result);
-    button.append(origin);
-    button.setAttribute('aria-label',t('searchResultAction')(result.label) + ' · ' + origin.textContent);
-    button.addEventListener('click',() => chooseGlobalResult(result));
-    li.append(button); searchResults.append(li);
-  }
-  setText(document.getElementById('globalSearchLimit'),n>24 ? t('searchLimit') : '');
+  searchRowLabels = searchOriginLabels(matches);
+  renderSearchRows();
 }
 function chooseGlobalResult(result) {
   searchField.value = stagedSearchLabel(result);
