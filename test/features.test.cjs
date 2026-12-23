@@ -100,7 +100,7 @@ const mkEntry=(video)=>({video,tile:{classList:{contains:()=>false}},audioBtn:{t
 function syncWorld(videos){
   const notice={textContent:''};
   const c=vm.createContext({setTimeout,clearTimeout,Promise,Math,Number,Array,Map,Object,
-    document:{getElementById:()=>notice},t:(k)=>k==='syncSkipped'?(n=>'skipped '+n):k,tiles:new Map(),maybeRetryMedia:()=>true});
+    document:{getElementById:()=>notice},t:(k)=>k==='syncSkipped'?(n=>'skipped '+n):k,tiles:new Map(),maybeRetryMedia:()=>true,setStatus:(x,key)=>{x.statusKey=key}});
   vm.runInContext([
     grab(/function activeVideos\([^\n]*/),
     grab(/function normKey\([^\n]*/),
@@ -116,12 +116,14 @@ function syncWorld(videos){
     grab(/function entryOf\([^\n]*/),
     grab(/function titleKey\([^\n]*/),
     grab(/function samePlaybackKey\([\s\S]*?\n}/),
+    grab(/async function waitForStartup\([\s\S]*?\n}/),
+    grab(/function playWithDeadline\([\s\S]*?\n}/),
     grab(/async function rejoinRecoveredVideo\([\s\S]*?\n}/),
     grab(/function trackLoopVideo\([\s\S]*?\n}/),
     grab(/function reviewPlaybackLoop\([\s\S]*?\n}/),
     grab(/async function startTogether\(selection = null, loopMembers = null\) \{[\s\S]*?\n}/),
     grab(/function onTilePause\([\s\S]*?\n}\n/),
-    'SYNC_TIMEOUTS.ready=80;SYNC_TIMEOUTS.seek=80;SYNC_TIMEOUTS.settle=80;',
+    'SYNC_TIMEOUTS.ready=80;SYNC_TIMEOUTS.seek=80;SYNC_TIMEOUTS.settle=80;SYNC_TIMEOUTS.play=80;',
   ].join('\n'),c);
   videos.forEach((v,i)=>c.tiles.set('L'+i,mkEntry(v)));
   return {c,notice,run:(code)=>vm.runInContext(code,c)};
@@ -390,7 +392,7 @@ function tileWorld(handler){
     grab(/function setStatus\([\s\S]*?\n}/),grab(/function statusFailed\([^\n]*/),grab(/function isFailed\([^\n]*/),grab(/function updateRetryUI\([\s\S]*?\n}/),
     grab(/function markUnavailable\([\s\S]*?\n}/),grab(/function holdIndeterminate\([\s\S]*?\n}/),grab(/function cancelRetry\([^\n]*\n/),grab(/async function loadTileProgram\([\s\S]*?\n}/),
     grab(/function setTileCollection\([\s\S]*?\n}\n/),grab(/async function fillPrograms\([\s\S]*?\n}\n/),grab(/async function retryEntry\([\s\S]*?\n}/),
-    grab(/function samePlaybackKey\([\s\S]*?\n}/),grab(/function waitReady\([\s\S]*?\n}/),'const SYNC_TIMEOUTS={ready:80};',
+    grab(/function canRetryMedia\([^\n]*/),grab(/function samePlaybackKey\([\s\S]*?\n}/),grab(/function waitReady\([\s\S]*?\n}/),'const SYNC_TIMEOUTS={ready:80};',
     grab(/const mediaRetryQueue[\s\S]*?(?=function scheduleRetry)/)].join('\n'),c);
   const video=new FV({src:''});video.removeAttribute=function(){this.src=''};video.load=function(){};
   const entry={code:'LSE',coll:'VODStudio',prog:'pub-x_LSE_1_VIDEO',video,tile:el(),sel:el(),selColl:el(),status:el(),items:[],note:{textContent:''},armWatchdog(){},resetRetry(){}};
@@ -447,7 +449,7 @@ test('still-incomplete after Retry stays indeterminate and retriable',async()=>{
 });
 test('global apply and tap-to-retry use the same indeterminate handling; new key in both languages',()=>{
   assert.match(script,/else if \(x\.partial\) holdIndeterminate\(x, nk\)/);
-  assert.match(script,/if \(status\.classList\.contains\('err'\)\) retryEntry\(entry\)/);
+  assert.match(script,/if \(status\.classList\.contains\('err'\) \|\| entry\.statusKey === 'slowLoading'\) retryEntry\(entry\)/);
   assert.ok(dictKeys('es').includes('listIncomplete')&&dictKeys('en').includes('listIncomplete'));
 });
 
@@ -598,7 +600,7 @@ test('only Play all / Sync start playback; Pause all clears every intent',async(
 test('static: no autoplay or periodic restart of paused players',()=>{
   assert.match(script,/video\.autoplay = false/);
   const plays=[...script.matchAll(/\.play\(\)/g)].length;
-  assert.equal(plays,4,'startTogether also handles group repeats; recovery can start only the recovered exact video');
+  assert.equal(plays,3,'startTogether also handles group repeats; recovery can start only the recovered exact video');
   const rs=grab(/function resumeAfterSwap\(entry\) \{[\s\S]*?\n}/);
   assert.match(rs,/if \(!userPaused\) entry\.video\.play\(\)/,'a playing tile keeps playing after a swap; Pause all still wins');
   assert.doesNotMatch(rs,/shouldPlay/,'app intent is not consulted: the element state rules');
@@ -1632,6 +1634,7 @@ test('playback readiness counts each selected language once and distinguishes em
   const fixture=(data)=>{const x=sample(data);x.tile.classList.contains=name=>x.tile.classList.has(name);return x;};
   const counts=c.playbackReadiness([
     fixture({video:{src:'a.mp4',readyState:2}}),
+    fixture({video:{src:'buffering.mp4',readyState:2,paused:false}}),
     fixture({video:{src:'b.mp4',readyState:1},statusKey:'checkReady'}),
     fixture({video:{src:'c.mp4',readyState:3,seeking:true}}),
     fixture({classes:['novideo']}),
@@ -1642,7 +1645,7 @@ test('playback readiness counts each selected language once and distinguishes em
     fixture({classes:['novideo','verse-format-pending']}),
     fixture({bulkJob:{started:false}}),
   ],2);
-  assert.deepEqual(JSON.parse(JSON.stringify(counts)),{ready:1,loading:6,unavailable:1,failed:2,unchecked:2});
+  assert.deepEqual(JSON.parse(JSON.stringify(counts)),{ready:1,loading:7,unavailable:1,failed:2,unchecked:2});
   assert.deepEqual(JSON.parse(JSON.stringify(c.playbackReadiness([]))),{ready:0,loading:0,unavailable:0,failed:0,unchecked:0});
   assert.match(html,/id="playbackReadiness" role="status" aria-atomic="true"/);
 });
@@ -1653,4 +1656,30 @@ test('selector Apply remains a separate, non-playing action with the search draf
   const applyButton=script.match(/getElementById\('globApply'\)\.addEventListener\('click', \(\) => \{[\s\S]*?\n}\);/)[0];
   assert.match(applyButton,/void applyMosaicSelection\(\)/);
   assert.match(html,/id="tForAll" for="globColl"/);
+});
+
+
+test('one never-resolving play is isolated and the healthy stream keeps playing',async()=>{
+  const slow=new FV(), fast=new FV();
+  slow.play=()=>{slow.paused=false;return new Promise(()=>{});};
+  const w=syncWorld([slow,fast]);
+  await w.run('startTogether()');
+  assert.equal(w.run('syncing'),false); assert.equal(slow.paused,true); assert.equal(fast.paused,false);
+  assert.equal(w.c.tiles.get('L0').statusKey,'stalledPlayback'); assert.equal(w.notice.textContent,'skipped 1');
+  assert.equal(w.run('playbackLoop.members.size'),1);
+});
+test('a delayed old play timeout never pauses the new source',async()=>{
+  const changed=new FV(), fast=new FV();
+  changed.play=()=>{changed.paused=false;return new Promise(()=>{});};
+  const w=syncWorld([changed,fast]); const attempt=w.run('startTogether()');
+  await sleep(10); changed.src='new-program';
+  await attempt; assert.equal(changed.paused,false); assert.equal(w.c.tiles.get('L0').statusKey,undefined);
+});
+
+test('large-grid startup lets the prepared cohort proceed without the slowest tile',async()=>{
+  const late=new FV({readyState:0}), a=new FV(), b=new FV(); const w=syncWorld([late,a,b]);
+  w.c.prepareBulkPlayback=async()=>0; w.c.tiles.get('L0').bulkManaged=true;
+  w.run('SYNC_TIMEOUTS.ready=1000; SYNC_TIMEOUTS.bulkGrace=10;');
+  await w.run('startTogether()');
+  assert.deepEqual([late.played,a.played,b.played],[0,1,1]); assert.equal(w.notice.textContent,'skipped 1');
 });

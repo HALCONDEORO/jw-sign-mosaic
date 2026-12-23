@@ -268,7 +268,7 @@ const I18N = {
     citationMissing: 'Ese versículo no existe.', searchResultAction: name => 'Mostrar y reproducir: ' + name,
     searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Elige un resultado para mostrarlo y reproducirlo. Busca citas y títulos, no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones sin buscar en estas lenguas.', searchPaused: 'Búsqueda en pausa. Aún quedan secciones por buscar.', searchPause: 'Pausar búsqueda', searchResume: 'Continuar búsqueda', searchPrompt: 'Pulsa Buscar para recorrer todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchMore: n => `Mostrar ${n} más`, searchShown: (shown,total) => `Mostrando ${shown} de ${total}`, searchAllShown: 'Todos los resultados visibles', searchRetry: 'Reintentar secciones',
     readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
-    compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
+    compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactStarting: '⏳ Preparando… (cancelar)', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
     title: 'Mosaico de Lenguas de Signos', htmlLang: 'es',
     sub: 'JW Broadcasting y otras publicaciones con vídeo en lenguas de signos, varias a la vez. Vídeo en directo desde jw.org.',
@@ -279,8 +279,9 @@ const I18N = {
     globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
     counter: n => n + ' lenguas seleccionadas',
     loading: 'Cargando…', retrying: 'Reintentando…',
-    slowLoading: 'La carga está tardando. El vídeo sigue intentando cargar.',
+    slowLoading: 'La carga está tardando. Toca aquí para reintentar solo este vídeo.',
     slowMsg: 'Sigue sin cargar. Toca aquí para reintentar.',
+    stalledPlayback: 'Este vídeo se atascó. Toca aquí para reintentar solo este vídeo.',
     bibleColl: 'Biblia: libro, capítulo y versículo', pubsColl: 'Publicaciones (libros y folletos)', pubLbl: 'Publicación', trackLbl: 'Vídeo', wholeChapter: 'Capítulo completo', bookLbl: 'Libro', chapLbl: 'Capítulo', verseLbl: 'Versículo',
     noEquiv: 'Esta publicación no está disponible en esta lengua.',
     loadErr: e => 'Error al cargar (' + e + ')',
@@ -323,7 +324,7 @@ const I18N = {
     citationMissing: 'That verse does not exist.', searchResultAction: name => 'Show and play: ' + name,
     searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'Choose a result to show and play it. Searches references and titles, not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched in these languages.', searchPaused: 'Search paused. Some sections still have to be searched.', searchPause: 'Pause search', searchResume: 'Resume search', searchPrompt: 'Press Search to look through every video section.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchMore: n => `Show ${n} more`, searchShown: (shown,total) => `Showing ${shown} of ${total}`, searchAllShown: 'All results shown', searchRetry: 'Retry sections',
     readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
-    compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
+    compactPlay: '▶ Play', compactPause: '⏸ Pause', compactStarting: '⏳ Preparing… (cancel)', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
     title: 'Sign Language Mosaic', htmlLang: 'en',
     sub: 'JW Broadcasting and other sign-language video publications, several at once. Streamed live from jw.org.',
@@ -334,8 +335,9 @@ const I18N = {
     globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
     counter: n => n + ' languages selected',
     loading: 'Loading…', retrying: 'Retrying…',
-    slowLoading: 'Still loading. The video is taking longer than usual.',
+    slowLoading: 'Still loading. Tap here to retry only this video.',
     slowMsg: 'Still not loading. Tap here to retry.',
+    stalledPlayback: 'This video stalled. Tap here to retry only this video.',
     bibleColl: 'Bible: book, chapter and verse', pubsColl: 'Publications (books and brochures)', pubLbl: 'Publication', trackLbl: 'Video', wholeChapter: 'Whole chapter', bookLbl: 'Book', chapLbl: 'Chapter', verseLbl: 'Verse',
     noEquiv: 'This publication is not available in this language.',
     loadErr: e => 'Load error (' + e + ')',
@@ -545,13 +547,14 @@ function sortTiles() { // stable inside each availability group; move existing n
 function setStatus(entry, key, arg, isErr) { // every visible status comes from the active dictionary
   entry.statusKey = key; entry.statusArg = arg;
   entry.status.style.display = '';
-  if (entry.bulkManaged) entry.status.tabIndex = key === 'checkPending' || isErr ? 0 : -1;
+  entry.status.tabIndex = key === 'checkPending' || key === 'slowLoading' || isErr ? 0 : -1;
   entry.status.classList.toggle('err', !!isErr);
   const v = t(key);
   entry.status.textContent = (typeof v === 'function') ? v(arg) : v;
   updateRetryUI(); sortTiles();
 }
 function statusFailed(x) { return x.status.style.display !== 'none' && x.status.classList.contains('err'); }
+function canRetryMedia(x) { return x.statusKey !== 'noMp4' && (statusFailed(x) || (x.status.style.display !== 'none' && x.statusKey === 'slowLoading' && !!x.video.src)); }
 function isFailed(x) { return x.statusKey !== 'noMp4' && (!!x.partial || statusFailed(x)); }
 function updateRetryUI() {
   const btn = document.getElementById('retryFailed');
@@ -602,13 +605,13 @@ function maybeRetryMedia(x) {
   return true;
 }
 async function retryEntry(x) {
-  if (tiles.get(x.code) !== x || x.manualRetryBusy || !isFailed(x)) return; // removed while queued, retried, or already healthy
+  if (tiles.get(x.code) !== x || x.manualRetryBusy || (!isFailed(x) && !canRetryMedia(x))) return; // removed while queued, retried, or already healthy
   x.manualRetryBusy = true;
   try {
     const key = x.want || x.prog, coll = x.coll;
-    const failedVideo = statusFailed(x);
+    const failedVideo = canRetryMedia(x);
     if (x.partial && (!failedVideo || x.video.src)) await fillPrograms(x, x.prog, false, false, true); // refresh listing only; no media reload
-    if (tiles.get(x.code) !== x || x.coll !== coll || (x.want || x.prog) !== key || !failedVideo || !statusFailed(x)) return;
+    if (tiles.get(x.code) !== x || x.coll !== coll || (x.want || x.prog) !== key || !failedVideo || !canRetryMedia(x)) return;
     if (x.video.src && !x.catalogueFailed) { // known file: retry only its unchanged source
       cancelRetry(x);
       await reloadFailedMedia(x,x.video.src,x.retryGeneration);
@@ -1070,7 +1073,7 @@ function flashNotice(text, ms) {
   if (ms) setTimeout(() => { if (n.textContent === text) n.textContent = ''; }, ms);
 }
 // Pause everything, wait until every tile can show a frame, seek all to one timestamp, then press play in the same tick.
-const SYNC_TIMEOUTS = { ready: 10000, seek: 5000, settle: 5000 };
+const SYNC_TIMEOUTS = { ready: 10000, seek: 5000, settle: 5000, play: 6000, stall: 12000, bulkGrace: 3500 };
 let syncGen = 0, syncing = false, userPaused = false, playbackLoop = null;
 function cancelSync() { syncGen++; syncing = false; playbackLoop = null; flashNotice(''); } // any pending startTogether stops before its next seek or play
 function snapshotOf(vs) { return vs.map(v => ({ v, src: v.src })); }
@@ -1081,6 +1084,32 @@ function stillValid(s) { // same tile, same source, no error, tile not marked un
 function samePlaybackKey(x) {
   if (!x.prog) return '';
   return titleKey(x.items?.find(item=>item.naturalKey === x.prog) || {naturalKey:x.prog});
+}
+async function waitForStartup(snaps, bulk) {
+  // Keep the normal sync window for small mosaics. In a large grid, give the rest a short grace period once the first frame is ready.
+  const ready = snaps.map(() => false);
+  let grace, openGrace, finished = false;
+  const staggered = new Promise(resolve => { openGrace = () => { if (!finished && !grace) grace = setTimeout(resolve, SYNC_TIMEOUTS.bulkGrace); }; });
+  const all = Promise.all(snaps.map(async ({v}, index) => {
+    ready[index] = await waitReady(v, SYNC_TIMEOUTS.ready);
+    if (bulk && ready[index]) openGrace();
+  }));
+  await (bulk ? Promise.race([all, staggered]) : all);
+  finished = true; clearTimeout(grace);
+  return ready;
+}
+function playWithDeadline(v, valid, fail) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      if (valid()) { v.pause(); fail(); }
+      resolve(false);
+    }, SYNC_TIMEOUTS.play);
+    Promise.resolve(v.play()).then(() => {
+      clearTimeout(timer); resolve(true);
+    }, error => {
+      clearTimeout(timer); fail(error); resolve(false);
+    });
+  });
 }
 async function rejoinRecoveredVideo(x,current) {
   const v = x.video, key = samePlaybackKey(x), request = syncGen;
@@ -1097,10 +1126,12 @@ async function rejoinRecoveredVideo(x,current) {
     const ready = await seekTo(v,target,SYNC_TIMEOUTS.seek) && await waitReady(v,SYNC_TIMEOUTS.settle);
     if (!ready || !isLive()) return;
     if (Math.abs(v.currentTime-peer.video.currentTime) > 0.6) continue;
-    try {
-      await v.play();
-      if (isLive() && playbackLoop?.members.has(peer.video)) trackLoopVideo(playbackLoop,v);
-    } catch (e) { if (e?.name === 'NotAllowedError' && isLive()) flashNotice(t('playBlocked'),8000); }
+    const played = await playWithDeadline(v, isLive, error => {
+      if (!isLive()) return;
+      if (!error) setStatus(x, 'stalledPlayback', undefined, true);
+      if (error?.name === 'NotAllowedError') flashNotice(t('playBlocked'),8000);
+    });
+    if (played && isLive() && playbackLoop?.members.has(peer.video)) trackLoopVideo(playbackLoop,v);
     return;
   }
 }
@@ -1140,7 +1171,8 @@ async function startTogether(selection = null, loopMembers = null) {
   const cancelled = () => gen !== syncGen;
   let skipped = 0, blocked = false, noResult = false;
   try {
-    if (!loopMembers && [...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
+    const bulk = !loopMembers && [...tiles.values()].some(x => x.bulkManaged);
+    if (bulk) skipped += await prepareBulkPlayback(cancelled);
     if (cancelled()) return;
     const matches = v => {
       if (loopMembers && !loopMembers.has(v)) return false;
@@ -1155,7 +1187,7 @@ async function startTogether(selection = null, loopMembers = null) {
     const total = snaps.length;
     flashNotice(t('syncing'));
     snaps.forEach(s => s.v.pause());
-    const ready = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.ready)));
+    const ready = await waitForStartup(snaps, bulk);
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => ready[i] && valid(s));
     if (!snaps.length) { skipped += total; return; }
@@ -1168,10 +1200,14 @@ async function startTogether(selection = null, loopMembers = null) {
     const settled = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.settle)));
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => settled[i] && valid(s) && s.v.readyState >= 2 && Math.abs(s.v.currentTime - targetOf(s)) <= 0.5);
-    const played = await Promise.all(snaps.map(s => s.v.play().then(() => true, error => {
-      if (error?.name === 'NotAllowedError') blocked = true;
-      return false; // a rejected play() is not a sync either
-    })));
+    const played = await Promise.all(snaps.map(s => {
+      const current = () => !cancelled() && valid(s);
+      return playWithDeadline(s.v, current, error => {
+        if (!current()) return;
+        if (error?.name === 'NotAllowedError') blocked = true;
+        if (!error) setStatus(entryOf(s.v), 'stalledPlayback', undefined, true);
+      });
+    }));
     if (cancelled()) return;
     const ok = new Set(snaps.filter((s, i) => played[i] && valid(s) && !s.v.paused));
     skipped += total - ok.size;
@@ -1665,7 +1701,22 @@ async function addTile(lang) {
   if (lang.bulk) video.preload = 'metadata';
   wrap.appendChild(video);
   const nomsg = document.createElement('div'); nomsg.className = 'nomsg'; nomsg.textContent = t('naText'); wrap.appendChild(nomsg);
-  let loadTimer = null;
+  let loadTimer = null, stallTimer = null;
+  const clearStall = () => { clearTimeout(stallTimer); stallTimer = null; };
+  const watchStall = () => {
+    if (stallTimer !== null || video.paused || video.ended || video.error || video.seeking || !video.src) return;
+    const src = video.src, generation = entry.retryGeneration, start = video.currentTime;
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      if (tiles.get(entry.code) !== entry || video.src !== src || entry.retryGeneration !== generation || video.paused || video.ended || video.error || video.seeking) return;
+      if (video.currentTime > start + 0.1) { if (video.readyState < 3) watchStall(); return; }
+      if (video.readyState >= 3) return;
+      video.pause();
+      setStatus(entry, 'stalledPlayback', undefined, true);
+    }, SYNC_TIMEOUTS.stall);
+  };
+  for (const event of ['playing','pause','ended','seeking','emptied','error']) video.addEventListener(event, clearStall);
+  for (const event of ['waiting','seeked']) video.addEventListener(event, watchStall);
   const armWatchdog = () => {
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
@@ -1699,7 +1750,7 @@ async function addTile(lang) {
   status.style.cursor = 'pointer';
   const activateStatus = () => {
     if (entry.bulkJob) { entry.bulkJob.manual = true; requestBulkPump(); }
-    else if (status.classList.contains('err')) retryEntry(entry); // same path as the Retry failed button
+    else if (status.classList.contains('err') || entry.statusKey === 'slowLoading') retryEntry(entry); // same path as the Retry failed button
   };
   status.addEventListener('click', activateStatus);
   status.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateStatus(); } });
@@ -2656,7 +2707,10 @@ function cancelBulkPlayback() {
 }
 async function prepareBulkPlayback(cancelled) {
   const request = ++bulkPlayRequest, pending = [...bulkJobs.values()];
-  for (const x of tiles.values()) if (x.bulkManaged) x.video.preload = 'auto';
+  for (const x of tiles.values()) if (x.bulkManaged) {
+    x.video.preload = 'auto';
+    if (x.video.src && x.video.readyState < 2) x.armWatchdog();
+  }
   if (!pending.length) return 0;
   flashNotice(t('syncing'));
   for (const j of pending) j.requested = request;
@@ -2964,7 +3018,7 @@ function playbackReadiness(entries, pending = 0) {
     if (v.error || cls.contains('indet') || (statusFailed(x) && x.statusKey !== 'slowMsg')) { counts.failed++; continue; }
     if ((x.bulkJob && !x.bulkJob.started) || cls.contains('verse-format-pending')) { counts.unchecked++; continue; }
     if (cls.contains('novideo')) { counts.unavailable++; continue; }
-    if (v.src && !v.seeking && v.readyState >= 2) counts.ready++;
+    if (v.src && !v.seeking && v.readyState >= (v.paused === false ? 3 : 2)) counts.ready++;
     else counts.loading++;
   }
   return counts;
@@ -2981,12 +3035,13 @@ function queuePlaybackReadiness() {
   requestAnimationFrame(() => { readinessQueued = false; refreshPlaybackReadiness(); });
 }
 function renderCompactControls() {
-  const playing = syncing || anyPlaying();
+  const starting = syncing && !activeVideos().some(v => !v.paused && !v.ended && v.readyState >= 3);
+  const playing = !starting && anyPlaying();
   const hasPlayback = activeVideos().length > 0 || bulkJobs.size > 0;
   playToggle.disabled = !hasPlayback && !syncing;
   document.getElementById('syncAll').disabled = !hasPlayback;
-  playToggle.setAttribute('aria-pressed', String(playing));
-  setText(playToggle, t(playing ? 'compactPause' : 'compactPlay'));
+  playToggle.setAttribute('aria-pressed', String(playing || starting));
+  setText(playToggle, t(starting ? 'compactStarting' : playing ? 'compactPause' : 'compactPlay'));
   refreshPlaybackReadiness();
   setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || selectedResultLabel || t('currentNone'));
   for (const x of tiles.values()) {
@@ -3002,7 +3057,7 @@ const compactUpdates = new MutationObserver(renderCompactControls);
 compactUpdates.observe(grid, { childList:true, characterData:true, subtree:true });
 compactUpdates.observe(document.getElementById('globProg'), { childList:true, characterData:true, subtree:true });
 compactUpdates.observe(document.getElementById('notice'), { childList:true, characterData:true, subtree:true });
-for (const event of ['play','pause','ended','loadeddata','change']) grid.addEventListener(event, renderCompactControls, true);
+for (const event of ['play','playing','pause','ended','loadeddata','change']) grid.addEventListener(event, renderCompactControls, true);
 for (const event of ['loadstart','emptied','canplay','seeking','seeked','waiting','error']) grid.addEventListener(event, queuePlaybackReadiness, true);
 
 let catalogReady = false;
