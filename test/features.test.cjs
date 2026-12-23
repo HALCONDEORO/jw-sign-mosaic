@@ -100,7 +100,7 @@ const mkEntry=(video)=>({video,tile:{classList:{contains:()=>false}},audioBtn:{t
 function syncWorld(videos){
   const notice={textContent:''};
   const c=vm.createContext({setTimeout,clearTimeout,Promise,Math,Number,Array,Map,Object,
-    document:{getElementById:()=>notice},t:(k)=>k==='syncSkipped'?(n=>'skipped '+n):k,tiles:new Map()});
+    document:{getElementById:()=>notice},t:(k)=>k==='syncSkipped'?(n=>'skipped '+n):k,tiles:new Map(),maybeRetryMedia:()=>true});
   vm.runInContext([
     grab(/function activeVideos\([^\n]*/),
     grab(/function normKey\([^\n]*/),
@@ -114,7 +114,12 @@ function syncWorld(videos){
     grab(/function snapshotOf\([^\n]*/),
     grab(/function stillValid\(s\) \{[\s\S]*?\n}/),
     grab(/function entryOf\([^\n]*/),
-    grab(/async function startTogether\(selection = null\) \{[\s\S]*?\n}/),
+    grab(/function titleKey\([^\n]*/),
+    grab(/function samePlaybackKey\([\s\S]*?\n}/),
+    grab(/async function rejoinRecoveredVideo\([\s\S]*?\n}/),
+    grab(/function trackLoopVideo\([\s\S]*?\n}/),
+    grab(/function reviewPlaybackLoop\([\s\S]*?\n}/),
+    grab(/async function startTogether\(selection = null, loopMembers = null\) \{[\s\S]*?\n}/),
     grab(/function onTilePause\([\s\S]*?\n}\n/),
     'SYNC_TIMEOUTS.ready=80;SYNC_TIMEOUTS.seek=80;SYNC_TIMEOUTS.settle=80;',
   ].join('\n'),c);
@@ -224,6 +229,40 @@ test('Apply synchronisation discloses blocked playback without abandoning the ot
   assert.match(w.notice.textContent,/playBlocked/);
 });
 
+test('synchronized whole-video loop waits for the longer tile and skips missing or failed participants',async()=>{
+  const a=new FV({duration:9}),b=new FV({duration:14}),bad=new FV({duration:23}),missing=new FV({src:''});
+  const w=syncWorld([a,b,bad,missing]);await w.run('startTogether()');
+  a._t=9;a.paused=true;a.ended=true;b._t=8;bad.error={code:2};
+  w.run('reviewPlaybackLoop()');await sleep(15);assert.equal(a.played,1);assert.equal(b.played,1);
+  b._t=14;b.paused=true;b.ended=true;
+  w.run('reviewPlaybackLoop()');await sleep(20);
+  assert.deepEqual([a.played,b.played,bad.played,missing.played],[2,2,1,0]);
+  assert.deepEqual([a.currentTime,b.currentTime],[0,0]);
+});
+
+test('pause or individual pause wins over the whole-video loop; a stalled player cannot block it',async()=>{
+  const a=new FV({duration:9}),b=new FV({duration:14});const w=syncWorld([a,b]);await w.run('startTogether()');
+  a._t=9;a.paused=true;a.ended=true;b.paused=true;
+  w.run('cancelSync(); userPaused = true; reviewPlaybackLoop()');await sleep(15);
+  assert.deepEqual([a.played,b.played],[1,1]);
+  a.ended=false;b.paused=false;await w.run('startTogether()');
+  a._t=9;a.paused=true;a.ended=true;
+  w.run('for (const s of playbackLoop.members.values()) if (!s.v.ended) s.advancedAt -= 13000; reviewPlaybackLoop()');await sleep(25);
+  assert.deepEqual([a.played,b.played],[3,2]);
+});
+
+test('a recovered exact video rejoins a moving peer without seeking or reloading another tile',async()=>{
+  const recovering=new FV(),peer=new FV({paused:false}),different=new FV({paused:false});
+  const w=syncWorld([recovering,peer,different]);
+  [...w.c.tiles.values()].forEach((x,i)=>{x.code='L'+i;x.prog=['pub-sjjm_LSE_131_VIDEO','pub-sjj_ASL_131_VIDEO','pub-sn_ASL_131_VIDEO'][i];});
+  peer._t=25;different._t=50;
+  await w.run("rejoinRecoveredVideo(tiles.get('L0'),() => true)");
+  assert.equal(recovering.played,1);assert.equal(recovering.currentTime,25);
+  assert.deepEqual([peer.currentTime,peer.played,peer.paused,different.currentTime],[25,0,false,50]);
+  recovering.paused=true;w.run('cancelSync(); userPaused=true;');await w.run("rejoinRecoveredVideo(tiles.get('L0'),() => true)");
+  assert.equal(recovering.played,1);
+});
+
 test('native mute of the audible tile silences all; native volume change moves the slider',()=>{
   const w=volWorld();const a=new FV({muted:false,volume:0.3}),b=new FV({muted:true});
   const ents=[a,b].map(mkEntry);ents.forEach((e,i)=>w.c.tiles.set('L'+i,e));w.run('audible=tiles.get("L0")');
@@ -300,7 +339,7 @@ test('partial tiles count as failed, are retried list-only, and a failed refresh
   assert.match(grab(/function isFailed\(x\)[^\n]*/),/x\.partial \|\| statusFailed\(x\)/);
   const r=grab(/async function retryEntry\(x\) \{[\s\S]*?\n}/);
   assert.match(r,/if \(x\.partial && \(!failedVideo || x\.video\.src\)\) await fillPrograms\(x, x\.prog, false, false, true\)/);
-  assert.ok(r.indexOf('fillPrograms(x, x.prog, false, false, true)')<r.indexOf('x.video.load()'));
+  assert.ok(r.indexOf('fillPrograms(x, x.prog, false, false, true)')<r.indexOf('await reloadFailedMedia'));
   const f=grab(/async function fillPrograms\([\s\S]*?\n}\n/);
   assert.match(f,/if \(items\.failed && listOnly\) return;/);
   assert.ok(f.indexOf('await Promise.all([fetchCollection')<f.lastIndexOf("sel.innerHTML = ''"),'the live list is fetched before the current one is cleared; the provisional cached fill is the only earlier clear');
@@ -345,12 +384,14 @@ function tileWorld(handler){
   const retryBtn=el();
   const c=vm.createContext({clearTimeout,setTimeout,Array,Promise,Map,Math,String,Number,Object,API:'A',LANG:'en',tiles:new Map(),fetchJSON:async u=>handler(u),
     document:{createElement:()=>el(),getElementById:()=>retryBtn},
-    t:(k)=>k==='retryFailed'?(n=>'retry '+n):k,saveState(){},refreshGlobalPicker(){},sortTiles(){}});
+    t:(k)=>k==='retryFailed'?(n=>'retry '+n):k,saveState(){},refreshGlobalPicker(){},sortTiles(){},rejoinRecoveredVideo:async()=>{}});
   vm.runInContext([formatHelpers,grab(/function normKey\([^\n]*/),grab(/const UI_SOURCES[^\n]*/),'const titleCache = new Map();',grab(/function titleKey\([^\n]*/),grab(/function uiTitles\([\s\S]*?\n}\n/),grab(/function localTitle\([^\n]*/),grab(/function localGroup\([^\n]*/),grab(/function pickFile\([\s\S]*?\n}/),categoryRequests,grab(/async function fetchCollection\([\s\S]*?\n}\n/),grab(/function reviveItem\([\s\S]*?\n}/),grab(/function cachedListing\([\s\S]*?\n}/),
     grab(/function pickRes\([\s\S]*?\n}/),grab(/function fileOptions\([\s\S]*?\n}/),'let qualityPref = 240;',
     grab(/function setStatus\([\s\S]*?\n}/),grab(/function statusFailed\([^\n]*/),grab(/function isFailed\([^\n]*/),grab(/function updateRetryUI\([\s\S]*?\n}/),
     grab(/function markUnavailable\([\s\S]*?\n}/),grab(/function holdIndeterminate\([\s\S]*?\n}/),grab(/function cancelRetry\([^\n]*\n/),grab(/async function loadTileProgram\([\s\S]*?\n}/),
-    grab(/function setTileCollection\([\s\S]*?\n}\n/),grab(/async function fillPrograms\([\s\S]*?\n}\n/),grab(/async function retryEntry\([\s\S]*?\n}/)].join('\n'),c);
+    grab(/function setTileCollection\([\s\S]*?\n}\n/),grab(/async function fillPrograms\([\s\S]*?\n}\n/),grab(/async function retryEntry\([\s\S]*?\n}/),
+    grab(/function samePlaybackKey\([\s\S]*?\n}/),grab(/function waitReady\([\s\S]*?\n}/),'const SYNC_TIMEOUTS={ready:80};',
+    grab(/const mediaRetryQueue[\s\S]*?(?=function scheduleRetry)/)].join('\n'),c);
   const video=new FV({src:''});video.removeAttribute=function(){this.src=''};video.load=function(){};
   const entry={code:'LSE',coll:'VODStudio',prog:'pub-x_LSE_1_VIDEO',video,tile:el(),sel:el(),selColl:el(),status:el(),items:[],note:{textContent:''},armWatchdog(){},resetRetry(){}};
   c.tiles.set('LSE',entry);
@@ -557,7 +598,7 @@ test('only Play all / Sync start playback; Pause all clears every intent',async(
 test('static: no autoplay or periodic restart of paused players',()=>{
   assert.match(script,/video\.autoplay = false/);
   const plays=[...script.matchAll(/\.play\(\)/g)].length;
-  assert.equal(plays,3,'startTogether, the verse loop restart, and the quality-swap resume');
+  assert.equal(plays,4,'startTogether also handles group repeats; recovery can start only the recovered exact video');
   const rs=grab(/function resumeAfterSwap\(entry\) \{[\s\S]*?\n}/);
   assert.match(rs,/if \(!userPaused\) entry\.video\.play\(\)/,'a playing tile keeps playing after a swap; Pause all still wins');
   assert.doesNotMatch(rs,/shouldPlay/,'app intent is not consulted: the element state rules');
@@ -591,7 +632,7 @@ test('Remove all: stops a running Add-all loop and a restore, and a late list lo
 });
 
 function retryWorld(){
-  const c=vm.createContext({tiles:new Map(),setTimeout,clearTimeout});
+  const c=vm.createContext({tiles:new Map(),setTimeout,clearTimeout,reloadFailedMedia(x){ x.video.load(); x.armWatchdog(); }});
   vm.runInContext(grab(/function cancelRetry\([^\n]*\n/)+grab(/function scheduleRetry\([\s\S]*?\n}\n/),c);
   const mkv=(src)=>({src,loads:0,load(){this.loads++}});
   return {c,mkv};
@@ -614,7 +655,7 @@ test('auto-retry: a live tile with the same source is reloaded once',async()=>{
   c.scheduleRetry(x,20);await wait(60);assert.equal(x.video.src,'songA');assert.equal(x.video.loads,1);assert.ok(x.armed);
 });
 test('auto-retry wiring: error handler uses scheduleRetry; source change, tile ✕ and Remove all cancel it',()=>{
-  assert.match(script,/setStatus\(entry, 'retrying'\);\s*scheduleRetry\(entry, 3000\);/);
+  assert.match(script,/setStatus\(x, 'retrying'\);\s*scheduleRetry\(x, 3000\);/);
   assert.match(script.match(/async function loadTileProgram[\s\S]*?\n}\n/)[0],/cancelRetry\(entry\)/);
   assert.match(script,/cancelRetry\(entry\); video\.pause\(\)/);
   assert.match(script.match(/function clearTiles[\s\S]*?\n}\n/)[0],/cancelRetry\(x\)/);
@@ -858,7 +899,7 @@ test('last verse: native play enables a natural loop, a native pause clears inte
   assert.equal(run('onVerseEnded'),true);assert.equal(x.video.plays,1);assert.equal(x.video.currentTime,10);
 });
 test('verse loop wiring: events call the handlers, chosen verse sets loop, a new source resets it, Pause all clears shouldPlay',()=>{
-  assert.match(script,/video\.addEventListener\('ended', \(\) => onVerseEnded\(entry\)\)/);
+  assert.match(script,/video\.addEventListener\('ended', \(\) => \{\s*if \(entry\.loop\) onVerseEnded\(entry\)/);
   assert.match(script,/video\.addEventListener\('seeking', \(\) => onVerseSeek\(entry\)\)/);
   assert.match(script,/video\.addEventListener\('seeked', \(\) => onVerseSeek\(entry\)\)/);
   assert.match(script,/loop: !!\(p\.verse && Number\.isFinite\(start\)\)/);
@@ -1384,7 +1425,7 @@ test('January publication uses only the exact reviewed track IDs, even as more t
 
 
 test('live global catalogue refresh preserves a newly chosen key or leaves it unselected, never falling back',()=>{
-  const c=vm.createContext({normKey:r=>r.naturalKey});
+  const c=vm.createContext({titleKey:r=>r.naturalKey});
   vm.runInContext(grab(/function globalProgramIndex\([\s\S]*?\n}\n/),c);
   const choose=vm.runInContext('globalProgramIndex',c), prior={naturalKey:'prior'}, next={naturalKey:'next'};
   assert.equal(choose([prior,next],'prior','next'),1);
