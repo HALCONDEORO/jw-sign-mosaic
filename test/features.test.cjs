@@ -654,6 +654,20 @@ test('auto-retry: a live tile with the same source is reloaded once',async()=>{
   const {c,mkv}=retryWorld();const x={code:'L',video:mkv('songA'),armWatchdog(){this.armed=true}};c.tiles.set('L',x);
   c.scheduleRetry(x,20);await wait(60);assert.equal(x.video.src,'songA');assert.equal(x.video.loads,1);assert.ok(x.armed);
 });
+test('slow or unsupported media cannot enter the automatic retry queue; a confirmed network error enters once',()=>{
+  const calls=[];const c=vm.createContext({setStatus:(x,s)=>calls.push(s),scheduleRetry:(x,ms)=>calls.push(ms)});
+  vm.runInContext(grab(/function maybeRetryMedia\([\s\S]*?\n}/),c);
+  const retry=vm.runInContext('maybeRetryMedia',c);
+  const tile={classList:{contains:()=>false}}, x={tile,video:{src:'https://media.invalid/slow.mp4'}};
+  assert.equal(retry(x),false); assert.equal(x.autoRetryUsed,undefined);
+  for(const code of [1,3,4]){x.video.error={code}; assert.equal(retry(x),false);}
+  x.video.error={code:2};assert.equal(retry(x),true);assert.equal(retry(x),false);
+  assert.deepEqual(calls,['retrying',3000]);
+  const watchdog=grab(/const armWatchdog = \(\) => \{[\s\S]*?\n  };/);
+  assert.match(watchdog,/setStatus\(entry, 'slowLoading'\)/); assert.doesNotMatch(watchdog,/maybeRetryMedia|scheduleRetry|\.load\(|undefined, true/);
+  assert.match(grab(/function reloadFailedMedia\([\s\S]*?\n}/),/automatic && v\.error\?\.code !== 2/);
+});
+
 test('auto-retry wiring: error handler uses scheduleRetry; source change, tile ✕ and Remove all cancel it',()=>{
   assert.match(script,/setStatus\(x, 'retrying'\);\s*scheduleRetry\(x, 3000\);/);
   assert.match(script.match(/async function loadTileProgram[\s\S]*?\n}\n/)[0],/cancelRetry\(entry\)/);
