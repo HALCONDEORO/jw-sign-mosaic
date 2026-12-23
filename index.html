@@ -174,6 +174,7 @@
   </div>
   <p id="playbackReadiness" role="status" aria-atomic="true"></p>
   <div id="compactFeedback">
+    <button id="retryFailed" hidden></button>
     <button id="saveShared" class="quiet" hidden></button>
     <span class="counter" id="notice" role="status"></span>
     <span class="counter" id="applyFeedback" role="status"></span>
@@ -195,7 +196,6 @@
   </select>
   <button id="addAll"></button>
   <button id="stopAdd" hidden></button>
-  <button id="retryFailed" hidden></button>
   <button id="rmAll"></button>
   <button id="shareBtn"></button>
   <button id="presetToggle" aria-expanded="false" aria-controls="presetPanel" disabled></button>
@@ -547,50 +547,93 @@ function setStatus(entry, key, arg, isErr) { // every visible status comes from 
   updateRetryUI(); sortTiles();
 }
 function statusFailed(x) { return x.status.style.display !== 'none' && x.status.classList.contains('err'); }
-function isFailed(x) { return !!x.partial || statusFailed(x); }
+function isFailed(x) { return x.statusKey !== 'noMp4' && (!!x.partial || statusFailed(x)); }
 function updateRetryUI() {
   const btn = document.getElementById('retryFailed');
   const n = [...tiles.values()].filter(isFailed).length;
   btn.hidden = !n;
   if (n) btn.textContent = t('retryFailed')(n);
 }
-function cancelRetry(x) { clearTimeout(x.retryTimer); x.retryTimer = null; }
-function scheduleRetry(x, ms) { // one automatic reload of a failed source; dropped when the tile is removed or its source changes
+function cancelRetry(x) { clearTimeout(x.retryTimer); x.retryTimer = null; x.retryGeneration = (x.retryGeneration || 0) + 1; }
+const mediaRetryQueue = [];
+let mediaRetryActive = 0;
+function pumpMediaRetries() {
+  while (mediaRetryActive < 2 && mediaRetryQueue.length) {
+    const {task,done} = mediaRetryQueue.shift(); mediaRetryActive++;
+    void task().catch(() => {}).finally(() => { mediaRetryActive--; done(); pumpMediaRetries(); });
+  }
+}
+function reloadFailedMedia(x,src,generation) {
+  return new Promise(done => {
+    const task = async () => {
+      const v = x.video;
+      const current = () => tiles.get(x.code) === x && v.src === src && x.retryGeneration === generation && !x.tile.classList.contains('novideo');
+      if (!current() || (!v.paused && !v.error && v.readyState >= 2)) return;
+      x.shouldPlay = false; x.resumeAfterSwap = false;
+      setStatus(x, 'loading');
+      v.load(); if (x.armWatchdog) x.armWatchdog();
+      if (await waitReady(v,SYNC_TIMEOUTS.ready) && current()) await rejoinRecoveredVideo(x,current);
+    };
+    mediaRetryQueue.push({task,done}); pumpMediaRetries();
+  });
+}
+function scheduleRetry(x, ms) { // one automatic reload, dropped when the tile or source changes
   const src = x.video.src;
   cancelRetry(x);
+  const generation = x.retryGeneration;
   x.retryTimer = setTimeout(() => {
     x.retryTimer = null;
-    if (tiles.get(x.code) !== x || x.video.src !== src) return; // removed, or another source was chosen meanwhile
-    x.video.src = src; x.video.load(); if (x.armWatchdog) x.armWatchdog();
+    if (tiles.get(x.code) !== x || x.video.src !== src || x.retryGeneration !== generation) return;
+    void reloadFailedMedia(x,src,generation);
   }, ms);
 }
-async function retryEntry(x) {
-  if (tiles.get(x.code) !== x) return; // removed while queued
-  if (x.catalogueFailed) { // a failed list is not a failed media file
-    setStatus(x, 'loading');
-    const key = x.want || x.prog;
-    if (x.bulkManaged) deferBulkEntry(x, x.coll, key, true);
-    else await fillPrograms(x, key, !!key);
-    return;
-  }
-  const failedVideo = statusFailed(x);
-  if (x.partial && (!failedVideo || x.video.src)) await fillPrograms(x, x.prog, false, false, true); // incomplete list: refetch it without touching the playing video
-  if (!failedVideo) return;
-  if (x.bulkManaged && !x.video.src) { deferBulkEntry(x, x.coll, x.prog || x.want, true); return; }
-  if (x.resetRetry) x.resetRetry();
-  if (x.video.src) { // the file is known: just reload it
-    x.shouldPlay = false; // a retried tile reloads paused; Play all or Sync starts it with the others
-    setStatus(x, 'loading'); x.video.load(); if (x.armWatchdog) x.armWatchdog();
-  } else { // the listing never arrived: fetch it again, keeping the chosen publication
-    setStatus(x, 'loading');
-    await fillPrograms(x, x.prog || x.want, !!(x.prog || x.want));
-  }
+function maybeRetryMedia(x) {
+  const v = x.video;
+  // A lost network request or an initial stall can recover. Never loop on a decoder/format error.
+  if (x.autoRetryUsed || !v.src || x.tile.classList.contains('novideo') || (v.error && v.error.code !== 2)) return false;
+  x.autoRetryUsed = true;
+  setStatus(x, 'retrying');
+  scheduleRetry(x, 3000);
+  return true;
 }
+async function retryEntry(x) {
+  if (tiles.get(x.code) !== x || x.manualRetryBusy || !isFailed(x)) return; // removed while queued, retried, or already healthy
+  x.manualRetryBusy = true;
+  try {
+    const key = x.want || x.prog, coll = x.coll;
+    const failedVideo = statusFailed(x);
+    if (x.partial && (!failedVideo || x.video.src)) await fillPrograms(x, x.prog, false, false, true); // refresh listing only; no media reload
+    if (tiles.get(x.code) !== x || x.coll !== coll || (x.want || x.prog) !== key || !failedVideo || !statusFailed(x)) return;
+    if (x.video.src && !x.catalogueFailed) { // known file: retry only its unchanged source
+      cancelRetry(x);
+      await reloadFailedMedia(x,x.video.src,x.retryGeneration);
+    } else { // retry the exact catalogue selection; no replacement video
+      setStatus(x, 'loading');
+      if (x.bulkManaged) {
+        deferBulkEntry(x,coll,key,true);
+        let timer;
+        await Promise.race([x.bulkJob.promise,new Promise(resolve=>{ timer = setTimeout(resolve,BULK_PLAY_WAIT); })]);
+        clearTimeout(timer);
+      } else await fillPrograms(x, x.prog || x.want, !!(x.prog || x.want));
+      const v = x.video, src = v.src, generation = x.retryGeneration;
+      const current = () => tiles.get(x.code) === x && v.src === src && x.retryGeneration === generation && !x.tile.classList.contains('novideo');
+      if (key && x.coll === coll && samePlaybackKey(x) === titleKey({naturalKey:key}) && src && current() && await waitReady(v,SYNC_TIMEOUTS.ready) && current()) await rejoinRecoveredVideo(x,current);
+    }
+  } finally { x.manualRetryBusy = false; }
+}
+let retryBatchRunning = false;
 async function retryFailed() {
-  const queue = [...tiles.values()].filter(isFailed);
-  const worker = async () => { while (queue.length) await retryEntry(queue.shift()); };
-  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker)); // only the failed tiles, 4 at a time
-  updateRetryUI();
+  if (retryBatchRunning) return;
+  retryBatchRunning = true;
+  const btn = document.getElementById('retryFailed');
+  btn.disabled = true;
+  try {
+    const queue = [...tiles.values()].filter(isFailed);
+    const worker = async () => { while (queue.length) { try { await retryEntry(queue.shift()); } catch { /* a failed attempt must not block the rest */ } } };
+    await Promise.all(Array.from({length:Math.min(2,queue.length)},worker));
+  } finally {
+    retryBatchRunning = false; btn.disabled = false; updateRetryUI();
+  }
 }
 function labelFor(code) {
   const l = ALL_SIGN_LANGS.find(x => x.code === code);
@@ -956,11 +999,11 @@ function syncTarget(times, durations) {
 }
 function waitReady(v, ms) { // resolves true when the first frame is available, false on timeout
   return new Promise(res => {
-    if (v.readyState >= 2) return res(true);
-    const done = ok => { clearTimeout(tm); v.removeEventListener('loadeddata', on); res(ok); };
-    const on = () => done(true);
-    const tm = setTimeout(() => done(false), ms);
-    v.addEventListener('loadeddata', on);
+    if (v.error || v.readyState >= 2) return res(!v.error);
+    const done = ok => { clearTimeout(tm); v.removeEventListener('loadeddata', on); v.removeEventListener('error', fail); res(ok); };
+    const on = () => done(true), fail = () => done(false);
+    const tm = setTimeout(fail, ms);
+    v.addEventListener('loadeddata', on); v.addEventListener('error', fail);
   });
 }
 function seekTo(v, time, ms = 5000, tolerance = 0.05) { // true only when the browser confirmed the seek; false on timeout
@@ -1023,28 +1066,83 @@ function flashNotice(text, ms) {
 }
 // Pause everything, wait until every tile can show a frame, seek all to one timestamp, then press play in the same tick.
 const SYNC_TIMEOUTS = { ready: 10000, seek: 5000, settle: 5000 };
-let syncGen = 0, syncing = false, userPaused = false;
-function cancelSync() { syncGen++; syncing = false; flashNotice(''); } // any pending startTogether stops before its next seek or play
+let syncGen = 0, syncing = false, userPaused = false, playbackLoop = null;
+function cancelSync() { syncGen++; syncing = false; playbackLoop = null; flashNotice(''); } // any pending startTogether stops before its next seek or play
 function snapshotOf(vs) { return vs.map(v => ({ v, src: v.src })); }
 function entryOf(v) { return [...tiles.values()].find(x => x.video === v); }
 function stillValid(s) { // same tile, same source, no error, tile not marked unavailable
   return [...tiles.values()].some(x => x.video === s.v && !x.tile.classList.contains('novideo')) && s.v.src === s.src && !s.v.error;
 }
+function samePlaybackKey(x) {
+  if (!x.prog) return '';
+  return titleKey(x.items?.find(item=>item.naturalKey === x.prog) || {naturalKey:x.prog});
+}
+async function rejoinRecoveredVideo(x,current) {
+  const v = x.video, key = samePlaybackKey(x), request = syncGen;
+  if (!key || x.loop || userPaused || syncing || !current()) return; // exact verse timing is language-specific; keep it paused
+  const peer = [...tiles.values()].find(y => y !== x && !y.loop && samePlaybackKey(y) === key && stillValid({v:y.video,src:y.video.src}) &&
+    !y.video.paused && !y.video.ended && y.video.readyState >= 2);
+  if (!peer || !Number.isFinite(v.duration)) return;
+  const isLive = () => request === syncGen && !userPaused && !syncing && current() && tiles.get(peer.code) === peer &&
+    !peer.video.paused && !peer.video.ended && !peer.video.error && samePlaybackKey(peer) === key;
+  // Read the peer again after seeking: healthy videos never pause or jump to let a retry catch them.
+  for (let attempt=0;attempt<2 && isLive();attempt++) {
+    const target = peer.video.currentTime;
+    if (!Number.isFinite(target) || target < 0 || target >= v.duration - 0.25) return;
+    const ready = await seekTo(v,target,SYNC_TIMEOUTS.seek) && await waitReady(v,SYNC_TIMEOUTS.settle);
+    if (!ready || !isLive()) return;
+    if (Math.abs(v.currentTime-peer.video.currentTime) > 0.6) continue;
+    try {
+      await v.play();
+      if (isLive() && playbackLoop?.members.has(peer.video)) trackLoopVideo(playbackLoop,v);
+    } catch (e) { if (e?.name === 'NotAllowedError' && isLive()) flashNotice(t('playBlocked'),8000); }
+    return;
+  }
+}
+function trackLoopVideo(group,v) {
+  group.members.set(v,{v,src:v.src,generation:entryOf(v)?.retryGeneration,time:v.currentTime,advancedAt:Date.now()});
+}
+function reviewPlaybackLoop(group = playbackLoop) {
+  if (!group || group !== playbackLoop || userPaused || syncing) return;
+  const now = Date.now();
+  for (const [v,s] of group.members) {
+    // A changed, failed, absent or intentionally paused card does not hold up or rejoin this cycle.
+    if (!stillValid(s) || s.generation !== entryOf(v)?.retryGeneration || (v.paused && !v.ended)) { group.members.delete(v); continue; }
+    if (Math.abs(s.time-v.currentTime) > 0.05) { s.time = v.currentTime; s.advancedAt = now; }
+  }
+  const members = [...group.members.values()];
+  const ended = members.filter(s=>s.v.ended);
+  if (!ended.length) return;
+  // Let longer languages finish naturally. A stalled player that has stopped advancing cannot strand the group.
+  if (members.some(s=>!s.v.ended && now-s.advancedAt < 12000)) {
+    if (!group.timer) group.timer = setTimeout(() => { group.timer = null; reviewPlaybackLoop(group); },500);
+    return;
+  }
+  const finishing = new Set(ended.map(s=>s.v));
+  playbackLoop = null;
+  for (const s of members) if (!s.v.ended) {
+    s.v.pause();
+    const x = entryOf(s.v);
+    if (x && !maybeRetryMedia(x)) setStatus(x,'slowMsg',undefined,true);
+  }
+  void startTogether(group.selection,finishing);
+}
 // Pause everything, wait until every tile can show a frame, seek all to one timestamp, verify it, then press play in the same tick.
 // A tile whose readiness, seek or readback is not confirmed is skipped and reported, never played out of sync.
-async function startTogether(selection = null) {
-  const gen = ++syncGen;
+async function startTogether(selection = null, loopMembers = null) {
+  const gen = ++syncGen; playbackLoop = null;
   syncing = true; userPaused = false;
   const cancelled = () => gen !== syncGen;
   let skipped = 0, blocked = false, noResult = false;
   try {
-    if ([...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
+    if (!loopMembers && [...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
     if (cancelled()) return;
     const matches = v => {
+      if (loopMembers && !loopMembers.has(v)) return false;
       if (!selection) return true;
       const x = entryOf(v);
       return !!x && x.coll === (selection.alternatives?.get(x.code) || selection.coll) && (x.prog === selection.key ||
-        normKey(x.items?.find(item=>item.naturalKey === x.prog) || {naturalKey:x.prog}) === selection.key);
+        samePlaybackKey(x) === titleKey({naturalKey:selection.key}));
     };
     const valid = s => stillValid(s) && matches(s.v);
     let snaps = snapshotOf(activeVideos().filter(matches));
@@ -1056,7 +1154,7 @@ async function startTogether(selection = null) {
     if (cancelled()) return;
     snaps = snaps.filter((s, i) => ready[i] && valid(s));
     if (!snaps.length) { skipped += total; return; }
-    const target = syncTarget(snaps.map(s => s.v.currentTime), snaps.map(s => s.v.duration));
+    const target = (loopMembers || snaps.every(s=>s.v.ended)) ? 0 : syncTarget(snaps.map(s => s.v.currentTime), snaps.map(s => s.v.duration));
     // A Bible passage starts each tile at its own verse (the languages sign at different times); every other video uses the common timestamp.
     const targetOf = s => { const x = entryOf(s.v); return (x && Number.isFinite(x.startAt)) ? x.startAt : target; };
     const seeked = await Promise.all(snaps.map(s => seekTo(s.v, targetOf(s), SYNC_TIMEOUTS.seek)));
@@ -1072,7 +1170,12 @@ async function startTogether(selection = null) {
     if (cancelled()) return;
     const ok = new Set(snaps.filter((s, i) => played[i] && valid(s) && !s.v.paused));
     skipped += total - ok.size;
-    ok.forEach(s => { const x = entryOf(s.v); if (x) x.shouldPlay = true; });
+    const group = {selection,members:new Map(),timer:null};
+    ok.forEach(s => {
+      const x = entryOf(s.v);
+      if (x) { x.shouldPlay = true; if (!x.loop) trackLoopVideo(group,s.v); }
+    });
+    if (group.members.size) playbackLoop = group;
   } finally {
     if (!cancelled()) {
       syncing = false;
@@ -1182,7 +1285,7 @@ function holdIndeterminate(entry, prog) { // the list is incomplete, so "not fou
 async function loadTileProgram(entry, item) {
   const { video, status, tile } = entry;
   if (tiles.get(entry.code) !== entry) return; // the tile was removed while its list was loading: never revive it
-  cancelRetry(entry); // a pending automatic reload belongs to the old source
+  cancelRetry(entry); entry.autoRetryUsed = false; // a new source has its own one-retry budget
   entry.swapPos = null; entry.resumeAfterSwap = false; // a quality-swap callback from the old program must never seek or resume the new one
   entry.prog = item ? item.naturalKey : '';
   entry.fileOptions = item ? (item.fileOptions || (item.media ? fileOptions(item.media) : null)) : null;
@@ -1497,8 +1600,8 @@ async function fillPrograms(entry, keepProg, strict, deferLoad, listOnly, curren
   }
   let idx = 0;
   if (keepProg) {
-    const nk = normKey({ naturalKey: keepProg });
-    const found = items.findIndex(it => it.naturalKey === keepProg || (nk && normKey(it) === nk));
+    const nk = titleKey({ naturalKey: keepProg });
+    const found = items.findIndex(it => it.naturalKey === keepProg || (nk && titleKey(it) === nk));
     if (found >= 0) idx = found;
     else { // a specific publication was requested and has no equivalent in this language: never show another video
       if (items.partial) holdIndeterminate(entry, keepProg); else markUnavailable(entry, keepProg);
@@ -1562,7 +1665,7 @@ async function addTile(lang) {
     clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
       if (video.src && !video.error && video.readyState < (entry.bulkManaged && video.preload === 'metadata' ? 1 : 2) && !tile.classList.contains('novideo')) {
-        setStatus(entry, 'slowMsg', undefined, true);
+        if (!maybeRetryMedia(entry)) setStatus(entry, 'slowMsg', undefined, true);
       }
     }, 12000);
   };
@@ -1573,24 +1676,20 @@ async function addTile(lang) {
     if (entry.swapPos != null) { const p = entry.swapPos; entry.swapPos = null; if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(p, video.duration - 0.2)); }
     else if (entry.startAt > 0 && Number.isFinite(video.duration) && entry.startAt < video.duration) video.currentTime = entry.startAt;
   });
-  video.addEventListener('ended', () => onVerseEnded(entry)); // last verse: chapter end
+  video.addEventListener('ended', () => {
+    if (entry.loop) onVerseEnded(entry); // existing exact-verse loop keeps its own marker bounds
+    else reviewPlaybackLoop();
+  });
   video.addEventListener('seeking', () => onVerseSeek(entry));
   video.addEventListener('seeked', () => onVerseSeek(entry));
   video.addEventListener('loadeddata', loaded); // first frame ready: the tile is loaded and waits paused
   video.addEventListener('play', () => onTilePlay(entry));
-  video.addEventListener('pause', () => onTilePause(entry));
-  let retried = false;
+  video.addEventListener('pause', () => { onTilePause(entry); if (!video.ended) reviewPlaybackLoop(); });
   video.addEventListener('error', () => {
     clearTimeout(loadTimer);
-    if (!retried && video.src) {
-      retried = true;
-      setStatus(entry, 'retrying');
-      scheduleRetry(entry, 3000);
-    } else {
-      setStatus(entry, 'failMsg', undefined, true);
-    }
+    if (video.src && !maybeRetryMedia(entry)) setStatus(entry, 'failMsg', undefined, true);
+    reviewPlaybackLoop();
   });
-  const resetRetry = () => { retried = false; };
   status.style.cursor = 'pointer';
   const activateStatus = () => {
     if (entry.bulkJob) { entry.bulkJob.manual = true; requestBulkPump(); }
@@ -1602,7 +1701,7 @@ async function addTile(lang) {
   selColl.setAttribute('aria-label', t('collLbl') + ' — ' + langLabel);
   sel.setAttribute('aria-label', t('progLbl') + ' — ' + langLabel);
   const entry = { code: lang.code, coll: lang.coll || 'StudioMonthlyPrograms', prog: lang.prog || '',
-                  video, audioBtn: tile.querySelector('.audio'), mainBtn: tile.querySelector('.main'), tile, sel, selColl, status, items: [], armWatchdog, resetRetry, nomsg, note, want: lang.want || '', statusKey: 'loading', bulkManaged: !!lang.bulk };
+                  video, audioBtn: tile.querySelector('.audio'), mainBtn: tile.querySelector('.main'), tile, sel, selColl, status, items: [], armWatchdog, nomsg, note, want: lang.want || '', statusKey: 'loading', bulkManaged: !!lang.bulk };
   tiles.set(lang.code, entry);
   selColl.value = entry.coll;
   if (!lang.bulk) { updateCounter(); saveState(); refreshGlobalPicker(); }
@@ -1669,7 +1768,7 @@ async function addTile(lang) {
 let globProgReq = 0, globExplicitProgram = null, globProgramMissing = false;
 function globalProgramIndex(items, keepProg, explicit) {
   const key = explicit || keepProg;
-  const match = key ? items.findIndex(it => normKey(it) === key) : -1;
+  const match = key ? items.findIndex(it => titleKey(it) === titleKey({naturalKey:key})) : -1;
   return match >= 0 ? match : explicit || !items.length ? -1 : 0;
 }
 function applyGlobalProgramSelection(select, items, keepProg, coll, settled) {
@@ -1764,7 +1863,7 @@ function activePublicationSelector() {
 }
 function searchVideoRows(items, coll) {
   return (Array.isArray(items) ? items : []).filter(m => m?.type === 'video' && typeof m.title === 'string' && m.title.trim()).flatMap(m => {
-    const key = normKey({ naturalKey:m.naturalKey, agnostic:m.languageAgnosticNaturalKey });
+    const key = titleKey({ naturalKey:m.naturalKey, agnostic:m.languageAgnosticNaturalKey });
     if (!sanitizeSel({coll,key}).key) return [];
     const ref = Array.isArray(m.printReferences) && m.printReferences.find(v => typeof v === 'string' && /^[A-Za-z0-9._-]{1,45}$/.test(v) && !/\.v$/i.test(v));
     const year = typeof m.firstPublished === 'string' && /^(?:19|20)\d\d(?=-\d\d-\d\dT)/.exec(m.firstPublished)?.[0];
@@ -2016,7 +2115,7 @@ function stagedSearchLabel(item) {
 function renderGlobalApply() {
   const coll = document.getElementById('globColl').value, select = activePublicationSelector();
   const apply = document.getElementById('globApply'), query = searchField.value.trim();
-  const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && (globProgramMissing || select.value !== globExplicitProgram.key));
+  const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && (globProgramMissing || titleKey({naturalKey:select.value}) !== titleKey({naturalKey:globExplicitProgram.key})));
   const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
   setText(apply,t('applyAll')); apply.setAttribute('aria-label',t('applyAll'));
   apply.disabled = missing || !hasTarget;
@@ -2256,7 +2355,7 @@ async function applyMosaicSelection(chosen = null) {
       await fillPrograms(x, nk, true, false, false, appliesNow);
       return;
     }
-    const it = x.items.find(y => normKey(y) === nk);
+    const it = x.items.find(y => titleKey(y) === titleKey({naturalKey:nk}));
     if (it) { x.sel.value = it.naturalKey; await loadTileProgram(x, it); }
     else if (x.partial) holdIndeterminate(x, nk); // incomplete list: not proof of absence, Retry resolves it
     else markUnavailable(x, nk); // the publication does not exist in this language: report it, never substitute
@@ -2761,7 +2860,7 @@ function compactPassage(coll, key) {
   if (global && document.getElementById('globColl').value === coll) return global.textContent;
   for (const x of tiles.values()) {
     if (x.coll !== coll) continue;
-    const opt = [...x.sel.options].find(o => normKey({ naturalKey:o.value }) === key);
+    const opt = [...x.sel.options].find(o => titleKey({ naturalKey:o.value }) === titleKey({naturalKey:key}));
     if (opt) return opt.textContent;
   }
   return '';

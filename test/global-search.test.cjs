@@ -9,7 +9,7 @@ function ctx(extra={}) {
     renderGlobalSearch:()=>{},queueGlobalSearchRender:()=>{},
     BIBLE_NAMES:{en:['Genesis'],es:['Génesis']},parseTypedBibleCitation:q=>q==='Gen 1:1'?{passage:{book:1,chapter:1,verse:1}}:q==='Gen 1:32'?{nonexistent:true}:{}, bibleLabel:({book,chapter,verse})=>`${book}/${chapter}/${verse}`,bibleKey:(book,ch,v)=>`bible_${book}_${ch}_${v}`,
     PUBS:[['demo',[1,17],'Draft Book','Libro de prueba']],pubName:()=> 'Libro de prueba',t:()=> 'Vídeo',...extra});
-  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','pubKey','parsePubKey','publicationSearchKey','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>n==='normKey'?script.match(/^function normKey[^\n]*/m)[0]:f(n)).join('\n'),c);
+  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','titleKey','pubKey','parsePubKey','publicationSearchKey','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>['normKey','titleKey'].includes(n)?script.match(new RegExp('^function '+n+'[^\n]*','m'))[0]:f(n)).join('\n'),c);
   return c;
 }
 
@@ -24,6 +24,13 @@ test('one query can return a Bible reference, publications, or a video regardles
   assert.equal(c.localSearchRows('Gen 1:32').length,0);
   assert.equal(c.localSearchRows('demo #2')[0].key,'pub_demo_2','position is distinct from the verified track number 17');
   assert.equal(c.localSearchRows('demo #17').length,0);
+});
+
+test('the same new songbook track uses one stable identity without pairing the older songbook',()=>{
+  const c=ctx(), rows=c.searchVideoRows([
+    media('pub-sjj_LSE_131_VIDEO','New song'),{...media('pub-sjjm_S_131_VIDEO','Translation'),languageAgnosticNaturalKey:'pub-sjjm_131_VIDEO'},media('pub-sn_ASL_131_VIDEO','Different song')
+  ],'Music');
+  assert.deepEqual(plain(rows.map(r=>r.key)),['pub-sjjm_131_VIDEO','pub-sjjm_131_VIDEO','pub-sn_131_VIDEO']);
 });
 
 test('numeric search terms never match fragments of unrelated chapter, verse or year numbers',()=>{

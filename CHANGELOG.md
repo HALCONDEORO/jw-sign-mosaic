@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Repeat a synchronized group of full videos from the beginning after its remaining videos finish. Pause all stops the repeat. A failed or missing track does not block it.
+
+- Retry network failures or stalled starts once automatically. The compact retry button affects only failed videos or incomplete lists; a recovered full video can rejoin a matching video already playing. Match the current songbook across signed and spoken catalogues without substituting the previous songbook.
 - Choosing a search result updates the title and selectors, and starts the available matching videos together without Apply. Startup and selector-only changes still leave playback paused.
 
 - One Search now covers every video section without repeated clicks, with visible progress and an option to pause and resume.
