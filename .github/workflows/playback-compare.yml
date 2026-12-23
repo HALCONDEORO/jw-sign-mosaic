@@ -1,0 +1,45 @@
+name: Playback comparison
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  deployments: read
+concurrency:
+  group: mosaic-playback-compare-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    name: Compare candidate with live Mosaic
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify which commit the public site serves
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/deployed-pages-baseline.cjs
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Compare both versions with identical Chromium playback tests
+        env:
+          BASELINE: ${{ steps.baseline.outputs.sha }}
+          PLAYBACK_REPORT: ${{ runner.temp }}/mosaic-playback-report.json
+        run: |
+          printf 'Candidate commit: %s\n' "$(git rev-parse HEAD)"
+          sha256sum index.html
+          npm run test:playback -- --baseline "$BASELINE" --output "$PLAYBACK_REPORT"
+      - name: Verify the public baseline did not change during the comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOSAIC_EXPECTED_BASELINE: ${{ steps.baseline.outputs.sha }}
+        run: node scripts/deployed-pages-baseline.cjs
