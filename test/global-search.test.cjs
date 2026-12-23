@@ -9,7 +9,7 @@ function ctx(extra={}) {
     renderGlobalSearch:()=>{},queueGlobalSearchRender:()=>{},
     BIBLE_NAMES:{en:['Genesis'],es:['Génesis']},parseTypedBibleCitation:q=>q==='Gen 1:1'?{passage:{book:1,chapter:1,verse:1}}:q==='Gen 1:32'?{nonexistent:true}:{}, bibleLabel:({book,chapter,verse})=>`${book}/${chapter}/${verse}`,bibleKey:(book,ch,v)=>`bible_${book}_${ch}_${v}`,
     PUBS:[['demo',[1,17],'Draft Book','Libro de prueba']],pubName:()=> 'Libro de prueba',t:()=> 'Vídeo',...extra});
-  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','titleKey','pubKey','parsePubKey','publicationSearchKey','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>['normKey','titleKey'].includes(n)?script.match(new RegExp('^function '+n+'[^\n]*','m'))[0]:f(n)).join('\n'),c);
+  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','titleKey','pubKey','parsePubKey','publicationSearchKey','searchFromKey','normalizedSearchFields','rankSearchEntry','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>['normKey','titleKey'].includes(n)?script.match(new RegExp('^function '+n+'[^\n]*','m'))[0]:f(n)).join('\n'),c);
   return c;
 }
 
@@ -38,6 +38,27 @@ test('numeric search terms never match fragments of unrelated chapter, verse or 
   assert.equal(c.searchScore({label:'2019-08 | Segunda visita (Juan 5:28, 29)'},'Juan 1:2'),-1);
   assert.equal(c.searchScore({label:'2020-01 | Ejemplo (Juan 1:2)'},'Juan 1:2'),1);
   assert.equal(c.searchScore({label:'Canción 1310'},'131'),-1);
+});
+
+test('normalization cache is reused on warm queries and replaced when the catalogue changes',()=>{
+  const c=ctx();
+  const names=[], normalize=c.publicationSearchKey;
+  c.publicationSearchKey=x=>{names.push(x);return normalize(x);};
+  const state=c.getSearchCatalog('es');
+  const job=state.jobs.find(j=>j.code==='S'&&j.coll==='Music');
+  const song=(label)=>({out:[{coll:'Music',key:'song_2_VIDEO',label}],partial:false});
+  job.result=song('Canción 131');
+  assert.deepEqual(plain(c.globalSearchRows('cancion 131',state).map(x=>x.rank)),[3]);
+  const cache=state.normalizedTitles;
+  names.length=0;
+  assert.deepEqual(plain(c.globalSearchRows('canción',state).map(x=>x.rank)),[2]);
+  assert.equal(state.normalizedTitles,cache);
+  assert.deepEqual(names,['canción']);
+  assert.equal(c.globalSearchRows('130',state).length,0);
+  job.result=song('Música 99'); vm.runInContext('searchDataRevision++',c);
+  assert.equal(c.globalSearchRows('cancion 131',state).length,0);
+  assert.notEqual(state.normalizedTitles,cache);
+  assert.deepEqual(plain(c.globalSearchRows('musica 99',state).map(x=>x.rank)),[3]);
 });
 
 test('dedupe requires stable identity; a signed source can set the route without losing the translated title',()=>{

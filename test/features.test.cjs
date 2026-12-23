@@ -1410,7 +1410,7 @@ test('a selection from the cached listing loads while the API hangs and wins ove
 
 test('global publication search matches title words regardless of case, accents, or punctuation',()=>{
   const c=vm.createContext({});
-  vm.runInContext([grab(/function publicationSearchKey\([\s\S]*?\n}\n/),grab(/function searchScore\([\s\S]*?\n}\n/)].join('\n'),c);
+  vm.runInContext([grab(/function publicationSearchKey\([\s\S]*?\n}\n/),grab(/function searchFromKey\([\s\S]*?\n}\n/),grab(/function normalizedSearchFields\([\s\S]*?\n}\n/),grab(/function rankSearchEntry\([\s\S]*?\n}\n/),grab(/function searchScore\([\s\S]*?\n}\n/)].join('\n'),c);
   const entries=[{value:'gwt',label:'«Tu palabra es la verdad». La Biblia libro a libro',aliases:['God’s Word Is Truth—A Handbook to the Bible','gwt']},{value:'example',label:'Guía para Éxodo'},{value:'different',label:'Otro vídeo'}];
   const match=q=>entries.filter(e=>c.searchScore(e,q)>0).map(e=>e.value);
   assert.deepEqual(match('verdad biblia'),['gwt']);assert.deepEqual(match('god s truth'),['gwt']);

@@ -2020,42 +2020,60 @@ function groupSearchVideos(results) {
   }
   return [...byKey.values()];
 }
-function searchScore(entry, query) {
-  const src = publicationSearchKey(query);
-  const fields = [entry.label, ...(entry.aliases || [])].map(publicationSearchKey);
-  if (!src) return -1;
-  if (fields.includes(src)) return 3;
-  if (fields.some(f => f.startsWith(src + ' '))) return 2;
-  const terms = src.split(' ');
-  return fields.some(f => {
-    const words = f.split(' ');
-    return terms.every(term => /^\d+$/.test(term) ? words.includes(term) : f.includes(term));
-  }) ? 1 : -1;
+// key is already normalized; normalizedTitles maps a raw title or alias to its key for one catalogue revision.
+function searchFromKey(key, normalizedTitles) {
+  const terms = key.split(' ').map(text => ({text,numeric:/^\d+$/.test(text)}));
+  return { key, prefix:key + ' ', terms, normalizedTitles:normalizedTitles || new Map() };
 }
-function searchVideoMatch(row,query) {
+function normalizedSearchFields(entry, normalizedTitles) {
+  return [entry.label, ...(entry.aliases || [])].map(text => {
+    let key = normalizedTitles.get(text);
+    if (key === undefined) normalizedTitles.set(text, key = publicationSearchKey(text));
+    return key;
+  });
+}
+function rankSearchEntry(entry, search) {
+  if (!search.key) return -1;
+  const fields = normalizedSearchFields(entry, search.normalizedTitles);
+  if (fields.includes(search.key)) return 3;
+
+  if (fields.some(f => f.startsWith(search.prefix))) return 2;
+  return fields.some(f => search.terms.every(({text,numeric}) =>
+    numeric ? f.split(' ').includes(text) : f.includes(text))) ? 1 : -1;
+}
+function searchScore(entry, query) {
+  return rankSearchEntry(entry, searchFromKey(publicationSearchKey(query)));
+}
+function searchVideoMatch(row,query,search) {
+  if (!search) search = searchFromKey(publicationSearchKey(query));
   let match = null, rank = -1;
   for (const variant of row.variants) {
-    const score = searchScore(variant,query);
+    const score = rankSearchEntry(variant,search);
     if (score > rank) { match = variant; rank = score; }
   }
   if (!match) return null;
   const coll = match.priority ? match.coll : row.coll;
+
   const routes = new Map();
   for (const v of row.variants) if (v.priority === 2 && v.catalogue && (!routes.has(v.catalogue) || v.coll === coll)) routes.set(v.catalogue,v.coll);
   const alternatives = new Map([...routes].filter(([,route])=>route !== coll));
   return { ...match, coll, rank, ...(alternatives.size ? {alternatives} : {}) };
 }
-function localSearchRows(query) {
+function localSearchRows(query,search) {
+  if (!search) search = searchFromKey(publicationSearchKey(query));
   const rows = [];
   const citation = parseTypedBibleCitation(query);
   if (citation.passage) rows.push({ coll:'BIBLE', key:bibleKey(citation.passage.book,citation.passage.chapter,citation.passage.verse), label:bibleLabel(citation.passage), rank:5 });
-  for (const [i, name] of BIBLE_NAMES[LANG].entries()) {
-    const names = [BIBLE_NAMES.es[i], BIBLE_NAMES.en[i]];
-    if (!citation.passage && !citation.nonexistent && searchScore({label:name,aliases:names},query)>=1) rows.push({coll:'BIBLE',key:bibleKey(i+1,1,0),label:bibleLabel({book:i+1,chapter:1,verse:0}),rank:searchScore({label:name,aliases:names},query)});
+  if (!citation.passage && !citation.nonexistent) for (const [i, name] of BIBLE_NAMES[LANG].entries()) {
+    const rank = rankSearchEntry({label:name,aliases:[BIBLE_NAMES.es[i],BIBLE_NAMES.en[i]]},search);
+    if (rank >= 1) rows.push({coll:'BIBLE',key:bibleKey(i+1,1,0),label:bibleLabel({book:i+1,chapter:1,verse:0}),rank});
   }
   const track = /^(.+?)\s*#\s*([1-9]\d{0,2})$/.exec(query);
+  // The key of Title #12 is the key of Title plus a space and 12, so cut it instead of normalizing again.
+
+  const pubSearch = track ? searchFromKey(search.key.slice(0, -track[2].length - 1), search.normalizedTitles) : search;
   for (const [code, tracks, en, es] of PUBS) {
-    const p = {label:pubName(code),aliases:[code,en,es]}, score = searchScore(p, track ? track[1] : query);
+    const p = {label:pubName(code),aliases:[code,en,es]}, score = rankSearchEntry(p,pubSearch);
     if (score >= (track ? 3 : 1) && (!track || +track[2] <= tracks.length)) {
       const position = track ? +track[2] : 1;
       rows.push({ coll:'PUBS', key:pubKey(code,position), label:tracks.length > 1 ? p.label + ' · ' + t('trackLbl') + ' ' + position : p.label, rank:score });
@@ -2069,12 +2087,14 @@ function globalSearchRows(query, state) {
     state.videos = groupSearchVideos(state.jobs.flatMap(job => (job.result?.out || []).map(row => ({...row,
       priority:state.selected.has(job.code) ? 2 : job.code === base[1] ? 1 : 0,
       source:base.includes(job.code) ? '' : job.code, catalogue:job.code,
+
     }))));
+    state.normalizedTitles = new Map(); // titles and aliases only, never queries
     state.videoRevision = searchDataRevision;
   }
-  const video = state.videos;
-  const matches = video.map(row => searchVideoMatch(row,query)).filter(Boolean);
-  return uniqueSearchTargets([...matches,...localSearchRows(query)]).sort((a,b) => b.rank-a.rank || a.label.localeCompare(b.label,LANG) || a.key.localeCompare(b.key));
+  const search = searchFromKey(publicationSearchKey(query),state.normalizedTitles);
+  const matches = state.videos.map(row => searchVideoMatch(row,query,search)).filter(Boolean);
+  return uniqueSearchTargets([...matches,...localSearchRows(query,search)]).sort((a,b) => b.rank-a.rank || a.label.localeCompare(b.label,LANG) || a.key.localeCompare(b.key));
 }
 function uniqueSearchTargets(rows) {
   const matches = new Map();
