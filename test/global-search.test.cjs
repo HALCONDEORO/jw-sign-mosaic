@@ -9,7 +9,7 @@ function ctx(extra={}) {
     renderGlobalSearch:()=>{},queueGlobalSearchRender:()=>{},
     BIBLE_NAMES:{en:['Genesis'],es:['Génesis']},parseTypedBibleCitation:q=>q==='Gen 1:1'?{passage:{book:1,chapter:1,verse:1}}:q==='Gen 1:32'?{nonexistent:true}:{}, bibleLabel:({book,chapter,verse})=>`${book}/${chapter}/${verse}`,bibleKey:(book,ch,v)=>`bible_${book}_${ch}_${v}`,
     PUBS:[['demo',[1,17],'Draft Book','Libro de prueba']],pubName:()=> 'Libro de prueba',t:()=> 'Vídeo',...extra});
-  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0;\n"+['sanitizeSel','normKey','titleKey','pubKey','parsePubKey','publicationSearchKey','searchFromKey','normalizedSearchFields','rankSearchEntry','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>['normKey','titleKey'].includes(n)?script.match(new RegExp('^function '+n+'[^\n]*','m'))[0]:f(n)).join('\n'),c);
+  vm.runInContext("const PUB_BY = new Map(PUBS.map(p => [p[0], p])); const pendingSearchSections=[]; let activeSearchSections=0, searchDataRevision=0; const SEARCH_CANCELLED = new Error('Search work no longer needed');\n"+['sanitizeSel','normKey','titleKey','pubKey','parsePubKey','publicationSearchKey','searchFromKey','normalizedSearchFields','rankSearchEntry','searchScore','searchVideoMatch','searchVideoRows','readSearchVideoSection','currentSearchCodes','uniqueSearchCodes','getSearchCatalog','pumpSearchSections','scheduleSearchSection','loadSearchJob','searchQueue','searchConcurrency','searchCodeWanted','pauseSearchCatalog','loadSearchCatalog','searchCoverage','groupSearchVideos','uniqueSearchTargets','localSearchRows','globalSearchRows','searchCategoryName','searchOriginLabels','librarySearchUrl'].map(n=>['normKey','titleKey'].includes(n)?script.match(new RegExp('^function '+n+'[^\n]*','m'))[0]:f(n)).join('\n'),c);
   return c;
 }
 
@@ -106,7 +106,7 @@ test('cold catalogue loading is bounded, a partial source can retry, and other r
   assert.equal(requests.length,7);assert.equal(requests.at(-1),'LSE/Movies');
   assert.equal(c.globalSearchRows('Libre',state).length,6);
   await c.loadSearchCatalog('es');assert.equal(requests.length,7);
-  c.LANG='en';await Promise.all([c.scheduleSearchSection('S','Music'),c.scheduleSearchSection('LSE','Music'),c.loadSearchCatalog('en')]);
+  c.LANG='en';await Promise.all([c.scheduleSearchSection('E','Music'),c.scheduleSearchSection('ASL','Music'),c.loadSearchCatalog('en')]);
   assert.equal(max,3,'the limit is shared by both locales');
 });
 
@@ -244,4 +244,37 @@ test('a 404 listing is terminal for the visit, whereas temporary failures remain
   assert.equal(requests.filter(s=>s==='ISG/Music').length,1);assert.equal(requests.filter(s=>s==='ISG/NoChild').length,1);
   assert.equal(requests.filter(s=>s==='ISG/Movies').length,2);
   assert.equal(c.searchCoverage(state).partial,false);assert.equal(c.searchCoverage(state).unlisted,1);
+});
+
+function cancellationWorld(refs){
+  const requests=[];
+  const c=ctx({LANG:'A',UI_SOURCES:refs,navigator:{connection:{saveData:true}},collectionsFor:()=>[['Music','Music']],
+    fetchCategoryJSON:(code,key)=>new Promise(resolve=>requests.push({code,key,release:(subcategories=[])=>resolve({category:{key,media:[],subcategories}})}))});
+  const tick=()=>new Promise(setImmediate);
+  const go=l=>{c.LANG=l;return c.loadSearchCatalog(l);};
+  const list=()=>requests.map(x=>x.code+'/'+x.key);
+  return {c,go,tick,requests,list};
+}
+
+test('obsolete queued search work is skipped, shared operation survives, and a dropped language can be searched again',async()=>{
+  const w=cancellationWorld({A:['X'],B:['B','X'],C:['C','X']});
+  const a=w.go('A'),b=w.go('B'),c=w.go('C');
+  assert.deepEqual(w.list(),['X/Music']);
+  w.requests[0].release();await w.tick();
+  assert.deepEqual(w.list(),['X/Music','C/Music']);
+  assert.equal(w.c.getSearchCatalog('B').jobs.find(x=>x.code==='B').result,null);
+  w.requests[1].release();await Promise.all([a,b,c]);
+  const restored=w.go('B');await w.tick();
+  assert.deepEqual(w.list(),['X/Music','C/Music','B/Music']);
+  w.requests[2].release();await restored;
+});
+
+test('dropping a language stops unsent children but does not abort a request already in flight',async()=>{
+  const w=cancellationWorld({A:['A'],B:['B']});
+  const a=w.go('A');w.requests[0].release([{key:'First'},{key:'Second'}]);await w.tick();
+  const b=w.go('B');assert.deepEqual(w.list(),['A/Music','A/First']);
+  w.requests[1].release();await w.tick();
+  assert.deepEqual(w.list(),['A/Music','A/First','B/Music']);
+  assert.equal(w.c.getSearchCatalog('A').jobs[0].result,null);
+  w.requests[2].release();await Promise.all([a,b]);
 });
