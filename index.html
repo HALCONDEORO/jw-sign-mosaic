@@ -117,10 +117,12 @@
   #compactBar .addwrap { position:static; }
   #compactBar #addPanel { top:calc(100% + 2px); }
   .tile-head { flex-wrap:wrap; align-items:flex-start; gap:6px; }
-  .tile-head .lang { flex:1 0 100%; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; font-size:15px; }
+  .tile-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:6px; flex:1 0 100%; }
+  .tile-heading .lang { display:block; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; font-size:15px; }
+  .tile-heading .rm { inline-size:44px; block-size:44px; padding:0; font-size:17px; }
   #playbackReadiness { color:var(--muted); font-size:13px; line-height:1.35; margin:7px 0 0; }
   #playbackReadiness:empty { display:none; }
-  .tile-current { color:var(--muted); flex:1 1 100%; font-size:13px; overflow-wrap:anywhere; }
+  .tile-current { display:block; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
   .tile-current:empty { display:none; }
   .tile-options { margin:0; }
   .tile-options summary { display:inline-flex; align-items:center; cursor:pointer; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 8px; min-height:34px; font-size:13px; }
@@ -296,7 +298,7 @@ const I18N = {
     allAdded: 'Todas las lenguas del catálogo ya están añadidas.',
     addedSummary: (n, stopped) => (stopped ? 'Adición detenida. ' : 'Adición terminada. ') + n + ' lenguas añadidas.',
     capacity: 'Empieza con las ocho habituales y añade más. Sin límite fijo; la capacidad real depende de tu dispositivo y de la conexión.',
-    audioTip: 'Escuchar esta lengua', fsTip: 'Pantalla completa', rmTip: 'Quitar',
+    audioTip: 'Escuchar esta lengua', fsTip: 'Pantalla completa', rmTip: 'Quitar', rmLabel: name => 'Quitar lengua: ' + name,
     langListLbl: 'Lenguas de signos', langEsTip: 'Cambiar a español', langEnTip: 'Cambiar a inglés',
     rmAll: '✕ Quitar todas', confirmRmAll: 'Quitar todas las lenguas del mosaico. Los vídeos se detendrán. ¿Continuar?',
     syncing: 'Empezando todas a la vez…',
@@ -352,7 +354,7 @@ const I18N = {
     allAdded: 'All catalogue languages have already been added.',
     addedSummary: (n, stopped) => (stopped ? 'Stopped adding. ' : 'Finished adding. ') + n + ' languages added.',
     capacity: 'Start with the usual eight and add more. No fixed limit; actual capacity depends on your device and connection.',
-    audioTip: 'Listen to this language', fsTip: 'Fullscreen', rmTip: 'Remove',
+    audioTip: 'Listen to this language', fsTip: 'Fullscreen', rmTip: 'Remove', rmLabel: name => 'Remove language: ' + name,
     langListLbl: 'Sign languages', langEsTip: 'Switch to Spanish', langEnTip: 'Switch to English',
     rmAll: '✕ Remove all', confirmRmAll: 'Remove every language from the mosaic. Playback will stop. Continue?',
     syncing: 'Starting all together…',
@@ -1660,15 +1662,16 @@ async function addTile(lang) {
   tile.className = 'tile';
   tile.innerHTML = `
     <div class="tile-head">
-      <span class="lang"></span>
-      <span class="tile-current"></span>
+      <div class="tile-heading">
+        <div><span class="lang"></span><span class="tile-current"></span></div>
+        <button type="button" class="rm">✕</button>
+      </div>
       <button type="button" class="tile-change" aria-expanded="false"></button>
       <details class="tile-options"><summary></summary><div>
       <button class="audio" aria-pressed="false" title="${t('audioTip')}" aria-label="${t('audioTip')}">🔇</button>
       <button class="main" title="${t('mainTip')}" aria-label="${t('mainTip')}" aria-pressed="false">★</button>
       <button class="pip" title="${t('pipTip')}" aria-label="${t('pipTip')}" hidden>⧉</button>
       <button class="fs" title="${t('fsTip')}" aria-label="${t('fsTip')}">⛶</button>
-      <button class="rm" title="${t('rmTip')}" aria-label="${t('rmTip')}">✕</button>
       </div></details>
     </div>
     <div class="tile-choice" hidden>
@@ -1685,6 +1688,9 @@ async function addTile(lang) {
   change.addEventListener('click', () => { choice.hidden = !choice.hidden; change.setAttribute('aria-expanded', String(!choice.hidden)); });
   const langLabel = lang.label || labelFor(lang.code);
   tile.querySelector('.lang').textContent = langLabel;
+  const removeButton = tile.querySelector('.rm');
+  removeButton.title = t('rmTip');
+  removeButton.setAttribute('aria-label', t('rmLabel')(langLabel));
   const status = tile.querySelector('.status');
   const note = tile.querySelector('.note');
   const selColl = tile.querySelector('.colls');
@@ -1792,13 +1798,15 @@ async function addTile(lang) {
     video.addEventListener('enterpictureinpicture', () => pipBtn.classList.add('on'));
     video.addEventListener('leavepictureinpicture', () => pipBtn.classList.remove('on'));
   }
-  tile.querySelector('.rm').addEventListener('click', () => {
+  removeButton.addEventListener('click', () => {
+    const nextFocus = document.activeElement === removeButton && (tile.nextElementSibling?.querySelector('.rm') || tile.previousElementSibling?.querySelector('.rm') || document.getElementById('addBtn'));
     if (entry.bulkManaged) dropBulkEntry(entry);
     cancelRetry(entry); video.pause(); video.removeAttribute('src'); video.load();
     if (audible === entry) audible = null;
     tiles.delete(lang.code); tile.remove(); updateRetryUI();
     if (mainCode === lang.code) setMainTile('');
     updateCounter(); saveState(); refreshGlobalPicker(); renderAddList();
+    if (nextFocus) nextFocus.focus({preventScroll:true});
   });
 
   // new language: use the mosaic selection strictly; only without any selection fall back to what the other tiles play
@@ -2920,7 +2928,7 @@ function setLang(l) {
     x.tile.querySelector('.fs').title = t('fsTip');
     x.tile.querySelector('.fs').setAttribute('aria-label', t('fsTip'));
     x.tile.querySelector('.rm').title = t('rmTip');
-    x.tile.querySelector('.rm').setAttribute('aria-label', t('rmTip'));
+    x.tile.querySelector('.rm').setAttribute('aria-label', t('rmLabel')(x.tile.querySelector('.lang').textContent));
     x.tile.querySelector('.pip').title = t('pipTip');
     x.tile.querySelector('.pip').setAttribute('aria-label', t('pipTip'));
     const lbl = x.tile.querySelector('.lang').textContent;
