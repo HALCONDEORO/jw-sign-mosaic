@@ -81,15 +81,12 @@
   #globalSearchResults button:focus-visible { outline-offset:-2px; }
   #globalSearchResults button:hover { background:#21262d; }
   #globalSearchResults button small { display:block; color:var(--muted); margin-top:2px; }
-  #globalSearchRetry, #globalSearchMore { margin:4px; }
+  #globalSearchRetry, #globalSearchPause { margin:4px; }
   #globalSearchCoverage { margin:4px; }
   #globalSearchCoverage summary { cursor:pointer; min-height:26px; padding:4px 0; }
   #globalSearchCoverageList { margin:3px 0; max-height:84px; overflow:auto; overflow-wrap:anywhere; }
   #globalSearchHelp { font-size:12px; }
   #globalSearchHelp a { color:var(--accent); }
-  #globalSearchMode:not([hidden]) { display:flex; justify-content:space-between; align-items:center; gap:4px 8px; }
-  #globalSearchPick { overflow-wrap:anywhere; }
-  #globalSearchToggle { background:none; border-color:transparent; color:var(--accent); font-size:13px; min-height:34px; padding:2px 1px; text-decoration:underline; flex:none; margin-left:auto; }
   #grid.featured .tile.main { grid-column:1 / -1; }
   #grid.featured .tile.main video { max-height:72vh; }
   .tile-head button.on { border-color:var(--accent); color:var(--accent); }
@@ -238,12 +235,8 @@
       <ul id="globalSearchResults"></ul>
       <p id="globalSearchLimit"></p>
       <details id="globalSearchCoverage" hidden><summary id="globalSearchCoverageSummary"></summary><p id="globalSearchCoverageList"></p></details>
-      <button id="globalSearchMore" type="button" hidden></button>
+      <button id="globalSearchPause" type="button" hidden></button>
       <button id="globalSearchRetry" type="button" hidden></button>
-    </div>
-    <div id="globalSearchMode" hidden>
-      <span id="globalSearchPick" role="status"></span>
-      <button type="button" id="globalSearchToggle"></button>
     </div>
   </div>
   <label id="tForAll" for="globColl">Sección</label>
@@ -269,8 +262,8 @@ let mosaicGen = 0; // bumped by Remove all: an Add-all loop or a pending load th
 const I18N = {
   es: {
     presetTitle: 'Mosaicos guardados', presetHint: 'Guarda pasajes y lenguas con un nombre. Solo se quedan en este navegador.', presetNameLabel: 'Nombre del mosaico', presetSave: 'Guardar copia', presetEmpty: 'Todavía no hay mosaicos guardados.', presetNeedName: 'Escribe un nombre para guardar.', presetNeedTiles: 'Añade una lengua antes de guardar.', presetDuplicate: 'Ya hay un mosaico con ese nombre. Usa otro nombre.', presetFull: 'Ya tienes 24 mosaicos. Quita uno antes de guardar otro.', presetFailed: 'No se pudo cambiar lo guardado en este navegador.', presetSaved: name => 'Guardado: ' + name, presetOpened: name => 'Abierto: ' + name + '. Tu mosaico predeterminado no cambió.', presetRemove: 'Quitar', presetRemoveName: name => 'Quitar ' + name, presetConfirmRemove: name => '¿Quitar «' + name + '» de los mosaicos guardados?', presetRemoved: name => 'Quitado: ' + name, presetGone: 'Este mosaico ya no está guardado.',
-    citationMissing: 'Ese versículo no existe.', applyTyped: 'Aplicar cita', applyMenus: 'Aplicar selección', applyResult: 'Aplicar resultado', applyTypedAll: 'Aplicar cita a todas', applyMenusAll: 'Aplicar selección a todas', applyResultAll: 'Aplicar resultado a todas', useCitationMenus: 'Usar selectores', useSearchResult: 'Usar búsqueda',
-    searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Citas y títulos; no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones por buscar.', searchMore: 'Buscar en más secciones', searchPrompt: 'Pulsa Buscar para incluir los títulos de todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchLimit: 'Primeros 24 resultados. Añade palabras para afinar.', searchRetry: 'Reintentar secciones',
+    citationMissing: 'Ese versículo no existe.', searchResultAction: name => 'Mostrar y reproducir: ' + name,
+    searchLabel: 'Buscar en todo', searchAction: 'Buscar', searchExample: 'Ej.: Jn 3:16 o un título', searchHelp: 'Elige un resultado para mostrarlo y reproducirlo. Busca citas y títulos, no texto completo.', searchTextLink: 'Buscar texto en la biblioteca', searchBible: 'Biblia', searchCoverage: (n,m,c,d) => n+'/'+m+' secciones con listado · '+c+'/'+d+' catálogos comprobados', searchFailedSections: n => n===1 ? '1 incompleta' : n+' incompletas', searchUnlistedShort: n => n+' sin listado', searchUnlisted: n => n===1 ? '1 sección sin listado en esta fuente.' : n+' secciones sin listado en la fuente.', searchUnlistedChildren: n => n===1 ? '1 subsección sin listado.' : n+' subsecciones sin listado.', searchPending: 'Quedan secciones sin buscar en estas lenguas.', searchPaused: 'Búsqueda en pausa. Aún quedan secciones por buscar.', searchPause: 'Pausar búsqueda', searchResume: 'Continuar búsqueda', searchPrompt: 'Pulsa Buscar para recorrer todas las secciones de vídeo.', searchLoading: 'Buscando en las secciones de vídeo…', searchPartial: 'No se pudieron cargar todas las secciones. Los resultados pueden estar incompletos.', searchNone: 'Sin resultados.', searchCount: n => n===1 ? '1 resultado' : n+' resultados', searchLimit: 'Primeros 24 resultados. Añade palabras para afinar.', searchRetry: 'Reintentar secciones',
     readiness: { ready:n => n + (n === 1 ? ' listo' : ' listos'), loading:n => n + ' cargando', unavailable:n => n + ' sin vídeo', failed:n => n + (n === 1 ? ' con fallo' : ' con fallos'), unchecked:n => n + ' por comprobar' },
     compactPlay: '▶ Reproducir', compactPause: '⏸ Pausar', compactChange: 'Cambiar', compactLanguages: 'Lenguas', compactMore: 'Más',
     cardChange: 'Cambiar esta lengua', cardScope: 'Solo se cambia esta tarjeta.', currentNone: 'Elige un pasaje o publicación', applyWorking: 'Cambiando el mosaico…', applyDone: 'Selección aplicada. Algunos vídeos pueden seguir cargando.',
@@ -302,7 +295,9 @@ const I18N = {
     langListLbl: 'Lenguas de signos', langEsTip: 'Cambiar a español', langEnTip: 'Cambiar a inglés',
     rmAll: '✕ Quitar todas', confirmRmAll: 'Quitar todas las lenguas del mosaico. Los vídeos se detendrán. ¿Continuar?',
     syncing: 'Empezando todas a la vez…',
-    syncSkipped: n => n + ' sin cargar aún; pulsa Sincronizar cuando estén listas.',
+    syncSkipped: n => n + ' no se pudieron sincronizar; vuelve a pulsar Reproducir o Sincronizar.',
+    playBlocked: 'El navegador bloqueó el inicio de uno o más vídeos. Pulsa Reproducir o Sincronizar.',
+    playNoResult: 'No hay vídeos de este resultado listos para iniciar.',
     volLbl: 'Volumen',
     shareBtn: '🔗 Copiar enlace', shareCopied: 'Enlace copiado.', sharePrompt: 'Copia este enlace:', shareEmpty: 'Añade una lengua antes de copiar el enlace.',
     saveShared: 'Guardar como mi mosaico', sharedSaved: 'Mosaico guardado en este navegador.', sharedSaveFailed: 'No se pudo guardar el mosaico en este navegador.', invalidShare: 'Este enlace no contiene un mosaico válido.',
@@ -321,8 +316,8 @@ const I18N = {
   },
   en: {
     presetTitle: 'Saved mosaics', presetHint: 'Save a passage and languages under a name. They stay in this browser only.', presetNameLabel: 'Mosaic name', presetSave: 'Save a copy', presetEmpty: 'No saved mosaics yet.', presetNeedName: 'Enter a name to save.', presetNeedTiles: 'Add a language before saving.', presetDuplicate: 'There is already a mosaic with that name. Choose another name.', presetFull: 'You have 24 mosaics. Remove one before saving another.', presetFailed: 'This browser could not update saved mosaics.', presetSaved: name => 'Saved: ' + name, presetOpened: name => 'Opened: ' + name + '. Your default mosaic did not change.', presetRemove: 'Remove', presetRemoveName: name => 'Remove ' + name, presetConfirmRemove: name => 'Remove “' + name + '” from saved mosaics?', presetRemoved: name => 'Removed: ' + name, presetGone: 'This mosaic is no longer saved.',
-    citationMissing: 'That verse does not exist.', applyTyped: 'Apply reference', applyMenus: 'Apply selection', applyResult: 'Apply result', applyTypedAll: 'Apply reference to all', applyMenusAll: 'Apply selection to all', applyResultAll: 'Apply result to all', useCitationMenus: 'Use selectors', useSearchResult: 'Use search',
-    searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'References and titles; not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched yet.', searchMore: 'Search more sections', searchPrompt: 'Press Search to include titles from all video sections.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchLimit: 'First 24 results. Add words to narrow the list.', searchRetry: 'Retry sections',
+    citationMissing: 'That verse does not exist.', searchResultAction: name => 'Show and play: ' + name,
+    searchLabel: 'Search everything', searchAction: 'Search', searchExample: 'E.g. Jn 3:16 or a title', searchHelp: 'Choose a result to show and play it. Searches references and titles, not full text.', searchTextLink: 'Search text in the library', searchBible: 'Bible', searchCoverage: (n,m,c,d) => n+'/'+m+' listed sections · '+c+'/'+d+' catalogues checked', searchFailedSections: n => n===1 ? '1 incomplete' : n+' incomplete', searchUnlistedShort: n => n+' not listed', searchUnlisted: n => n===1 ? '1 section has no listing at the source.' : n+' sections have no listing at the source.', searchUnlistedChildren: n => n===1 ? '1 subsection has no listing.' : n+' subsections have no listing.', searchPending: 'Some sections have not been searched in these languages.', searchPaused: 'Search paused. Some sections still have to be searched.', searchPause: 'Pause search', searchResume: 'Resume search', searchPrompt: 'Press Search to look through every video section.', searchLoading: 'Searching the video sections…', searchPartial: 'Some sections could not load. Results may be incomplete.', searchNone: 'No results.', searchCount: n => n===1 ? '1 result' : n+' results', searchLimit: 'First 24 results. Add words to narrow the list.', searchRetry: 'Retry sections',
     readiness: { ready:n => n + ' ready', loading:n => n + ' loading', unavailable:n => n + ' without video', failed:n => n + ' failed', unchecked:n => n + ' unchecked' },
     compactPlay: '▶ Play', compactPause: '⏸ Pause', compactChange: 'Change', compactLanguages: 'Languages', compactMore: 'More',
     cardChange: 'Change this language', cardScope: 'Only this tile changes.', currentNone: 'Choose a passage or publication', applyWorking: 'Updating the mosaic…', applyDone: 'Selection applied. Some videos may still be loading.',
@@ -354,7 +349,9 @@ const I18N = {
     langListLbl: 'Sign languages', langEsTip: 'Switch to Spanish', langEnTip: 'Switch to English',
     rmAll: '✕ Remove all', confirmRmAll: 'Remove every language from the mosaic. Playback will stop. Continue?',
     syncing: 'Starting all together…',
-    syncSkipped: n => n + ' not loaded yet; press Sync when they are ready.',
+    syncSkipped: n => n + ' could not sync; press Play or Sync again.',
+    playBlocked: 'The browser blocked one or more videos from starting. Press Play or Sync.',
+    playNoResult: 'No videos for this result are ready to start.',
     volLbl: 'Volume',
     shareBtn: '🔗 Copy link', shareCopied: 'Link copied.', sharePrompt: 'Copy this link:', shareEmpty: 'Add a language before copying the link.',
     saveShared: 'Save as my mosaic', sharedSaved: 'Mosaic saved in this browser.', sharedSaveFailed: 'This browser could not save the mosaic.', invalidShare: 'This link does not contain a valid mosaic.',
@@ -506,8 +503,8 @@ function setSharedView(shared) {
   sharedView = shared;
   document.getElementById('saveShared').hidden = !shared;
 }
-function updatePendingSelection(coll, key) {
-  for (const [code, descriptor] of pendingRestore) pendingRestore.set(code, { ...descriptor, coll, prog: '', want: key });
+function updatePendingSelection(coll, key, alternatives) {
+  for (const [code, descriptor] of pendingRestore) pendingRestore.set(code, { ...descriptor, coll:alternatives?.get(code) || coll, prog: '', want: key });
 }
 function updateCounter() { document.getElementById('counter').textContent = t('counter')(tiles.size); if (showSearchResults) queueGlobalSearchRender(); }
 function tileGroup(x) { // available, pending discovery, retriable error, confirmed no video
@@ -617,7 +614,12 @@ function fetchCategoryJSON(code, key) {
   const url = `${API}/categories/${code}/${key}?detailed=1&clientType=www`;
   let pending = pendingCategories.get(url);
   if (!pending) {
-    pending = fetchJSON(url).finally(() => pendingCategories.delete(url));
+    pending = fetchJSON(url).catch(error => {
+      // A cached API response can lack CORS headers. Retry once on the same public listing
+      // with its normal page size explicit; never loop or retry known HTTP errors here.
+      if (error?.name !== 'TypeError') throw error;
+      return fetchJSON(url + '&limit=500');
+    }).finally(() => pendingCategories.delete(url));
     pendingCategories.set(url, pending);
   }
   return pending;
@@ -1030,40 +1032,53 @@ function stillValid(s) { // same tile, same source, no error, tile not marked un
 }
 // Pause everything, wait until every tile can show a frame, seek all to one timestamp, verify it, then press play in the same tick.
 // A tile whose readiness, seek or readback is not confirmed is skipped and reported, never played out of sync.
-async function startTogether() {
+async function startTogether(selection = null) {
   const gen = ++syncGen;
   syncing = true; userPaused = false;
   const cancelled = () => gen !== syncGen;
-  let skipped = 0;
+  let skipped = 0, blocked = false, noResult = false;
   try {
     if ([...tiles.values()].some(x => x.bulkManaged)) skipped += await prepareBulkPlayback(cancelled);
     if (cancelled()) return;
-    const all = snapshotOf(activeVideos());
-    let snaps = all;
-    if (!snaps.length) return;
+    const matches = v => {
+      if (!selection) return true;
+      const x = entryOf(v);
+      return !!x && x.coll === (selection.alternatives?.get(x.code) || selection.coll) && (x.prog === selection.key ||
+        normKey(x.items?.find(item=>item.naturalKey === x.prog) || {naturalKey:x.prog}) === selection.key);
+    };
+    const valid = s => stillValid(s) && matches(s.v);
+    let snaps = snapshotOf(activeVideos().filter(matches));
+    if (!snaps.length) { noResult = !!selection && !skipped; return; }
     const total = snaps.length;
     flashNotice(t('syncing'));
     snaps.forEach(s => s.v.pause());
     const ready = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.ready)));
     if (cancelled()) return;
-    snaps = snaps.filter((s, i) => ready[i] && stillValid(s));
+    snaps = snaps.filter((s, i) => ready[i] && valid(s));
     if (!snaps.length) { skipped += total; return; }
     const target = syncTarget(snaps.map(s => s.v.currentTime), snaps.map(s => s.v.duration));
     // A Bible passage starts each tile at its own verse (the languages sign at different times); every other video uses the common timestamp.
     const targetOf = s => { const x = entryOf(s.v); return (x && Number.isFinite(x.startAt)) ? x.startAt : target; };
     const seeked = await Promise.all(snaps.map(s => seekTo(s.v, targetOf(s), SYNC_TIMEOUTS.seek)));
     if (cancelled()) return;
-    snaps = snaps.filter((s, i) => seeked[i] && stillValid(s));
+    snaps = snaps.filter((s, i) => seeked[i] && valid(s));
     const settled = await Promise.all(snaps.map(s => waitReady(s.v, SYNC_TIMEOUTS.settle)));
     if (cancelled()) return;
-    snaps = snaps.filter((s, i) => settled[i] && stillValid(s) && s.v.readyState >= 2 && Math.abs(s.v.currentTime - targetOf(s)) <= 0.5);
-    const played = await Promise.all(snaps.map(s => s.v.play().then(() => true, () => false))); // a rejected play() is not a sync either
+    snaps = snaps.filter((s, i) => settled[i] && valid(s) && s.v.readyState >= 2 && Math.abs(s.v.currentTime - targetOf(s)) <= 0.5);
+    const played = await Promise.all(snaps.map(s => s.v.play().then(() => true, error => {
+      if (error?.name === 'NotAllowedError') blocked = true;
+      return false; // a rejected play() is not a sync either
+    })));
     if (cancelled()) return;
-    const ok = new Set(snaps.filter((s, i) => played[i] && stillValid(s) && !s.v.paused));
+    const ok = new Set(snaps.filter((s, i) => played[i] && valid(s) && !s.v.paused));
     skipped += total - ok.size;
     ok.forEach(s => { const x = entryOf(s.v); if (x) x.shouldPlay = true; });
   } finally {
-    if (!cancelled()) { syncing = false; flashNotice(skipped ? t('syncSkipped')(skipped) : '', skipped ? 8000 : 0); }
+    if (!cancelled()) {
+      syncing = false;
+      const feedback = [skipped && t('syncSkipped')(skipped), blocked && t('playBlocked'), noResult && t('playNoResult')].filter(Boolean).join(' ');
+      flashNotice(feedback, feedback ? 8000 : 0);
+    }
   }
 }
 
@@ -1191,9 +1206,12 @@ async function loadTileProgram(entry, item) {
     entry.endAt = item.bibleSrc ? item.endAt : undefined; entry.loop = !!(item.bibleSrc && item.loop); // a chosen verse repeats instead of running on
     if (src) {
       setStatus(entry, 'loading');
-      video.src = src; entry.loopSrc = video.src; video.load(); // load paused; playback starts only from Play all / Sync
+      video.src = src; entry.loopSrc = video.src; video.load(); // load paused; the explicit play/sync gesture owns playback
       if (entry.armWatchdog) entry.armWatchdog();
-    } else { setStatus(entry, 'noMp4', undefined, true); }
+    } else {
+      video.pause(); video.removeAttribute('src'); video.load();
+      setStatus(entry, 'noMp4', undefined, true);
+    }
   } catch (e) { setStatus(entry, 'loadErr', e.message, true); }
   entry.note.textContent = entry.cachedListTs ? t('listCached')(fmtDate(entry.cachedListTs)) : '';
   saveState(); refreshGlobalPicker(); sortTiles();
@@ -1658,6 +1676,10 @@ function applyGlobalProgramSelection(select, items, keepProg, coll, settled) {
   const explicit = globExplicitProgram && globExplicitProgram.coll === coll && globExplicitProgram.key;
   select.selectedIndex = globalProgramIndex(items, keepProg, explicit);
   globProgramMissing = !!(settled && explicit && select.selectedIndex < 0);
+  if (select.selectedIndex < 0 && explicit && globExplicitProgram.label) {
+    const exact = document.createElement('option'); exact.value = explicit; exact.textContent = globExplicitProgram.label;
+    select.appendChild(exact); select.value = explicit;
+  }
   renderGlobalApply();
 }
 async function refreshGlobalPrograms(keepProg) {
@@ -1731,14 +1753,11 @@ const searchField = document.getElementById('globalQuery');
 const searchStatus = document.getElementById('globalSearchStatus');
 const searchPanel = document.getElementById('globalSearchPanel');
 const searchResults = document.getElementById('globalSearchResults');
-const searchMode = document.getElementById('globalSearchMode');
-const searchToggle = document.getElementById('globalSearchToggle');
-const searchPickLabel = document.getElementById('globalSearchPick');
-let globalApplySource = 'menus', globalSearchPick = null, showSearchResults = false;
+let showSearchResults = false, selectedResultLabel = '';
 let lastSearchMatches = [], searchRenderKey = '';
 const searchCatalogs = new Map(), searchSectionStore = new Map(), pendingSearchSections = [];
 let activeSearchSections = 0, searchDataRevision = 0;
-function useGlobalMenus() { globalApplySource = 'menus'; showSearchResults = false; }
+function useGlobalMenus() { showSearchResults = false; }
 function activePublicationSelector() {
   const gp = document.getElementById('globProg'), pub = document.getElementById('gPub');
   return !pub.hidden ? pub : !gp.hidden ? gp : null;
@@ -1784,7 +1803,8 @@ function uniqueSearchCodes(base,selected) {
 }
 function getSearchCatalog(lang) {
   const selected = new Set([...tiles.keys(),...pendingRestore.keys()]);
-  const codes = uniqueSearchCodes(UI_SOURCES[lang],[...selected]), signature = codes.join(',')+'|'+[...selected].join(',');
+  const references = UI_SOURCES[lang];
+  const codes = uniqueSearchCodes(references,[...selected]), signature = codes.join(',')+'|'+[...selected].join(',');
   if (searchCatalogs.get(lang)?.signature !== signature) {
     const sections = collectionsFor().map(([coll]) => coll).filter(coll => coll !== 'BIBLE' && coll !== 'PUBS');
     const jobs = codes.flatMap(code => sections.map(coll => {
@@ -1792,12 +1812,15 @@ function getSearchCatalog(lang) {
       if (!searchSectionStore.has(key)) searchSectionStore.set(key,{code,coll,result:null,promise:null});
       return searchSectionStore.get(key);
     }));
-    searchCatalogs.set(lang,{signature,codes,sections,jobs,selected,loading:false});
+    searchCatalogs.set(lang,{signature,codes,references,sections,jobs,selected,loading:false,paused:false});
   }
   return searchCatalogs.get(lang);
 }
+function searchConcurrency() {
+  return typeof navigator !== 'undefined' && navigator.connection?.saveData ? 1 : 3;
+}
 function pumpSearchSections() {
-  while (activeSearchSections < 3 && pendingSearchSections.length) {
+  while (activeSearchSections < searchConcurrency() && pendingSearchSections.length) {
     const {code,coll,resolve,reject} = pendingSearchSections.shift();
     activeSearchSections++;
     void readSearchVideoSection(code,coll).then(resolve,reject).finally(() => { activeSearchSections--; pumpSearchSections(); });
@@ -1825,42 +1848,39 @@ function loadSearchJob(job) {
   }
   return job.promise;
 }
-function searchBatch(state,retry,{saveData = false,first = false} = {}) {
+function searchQueue(state,retry) {
   const eligible = new Map(state.jobs.filter(job => retry ? job.result?.partial : !job.result).map(job => [job.code+'|'+job.coll,job]));
-  const selected = state.codes.filter(code=>state.selected.has(code));
-  const reference = state.codes.filter(code=>!state.selected.has(code));
-  const groups = [];
-  for (let i=0;i<selected.length;i+=3) groups.push(selected.slice(i,i+3));
-  if (reference.length) groups.push(reference);
-  const priority = ['VODProgramsEvents','VODMusicVideos','StudioMonthlyPrograms','VODStudio'];
+  const references = state.references;
+  const other = state.codes.filter(code=>!references.includes(code));
+  const priority = ['StudioMonthlyPrograms','VODMusicVideos','VODProgramsEvents','VODStudio'];
   const sections = [...new Set([...priority.filter(coll=>state.sections.includes(coll)),...state.sections])];
-  const limit = saveData ? (first ? 6 : 12) : (first ? 15 : 24), order = [];
-  for (const group of groups) for (const coll of sections) for (const code of group) {
-    const job = eligible.get(code+'|'+coll);
-    if (job) order.push(job);
-    if (order.length === limit) return order;
-  }
-  return order;
+  // Cover each section in the interface's reference catalogues before starting the remaining languages.
+  // Those also run section by section so a long language list never limits search to the first few sections.
+  return [references,other].flatMap(codes => sections.flatMap(coll => codes.map(code=>eligible.get(code+'|'+coll)).filter(Boolean)));
 }
 async function loadSearchCatalog(lang,retry = false) {
   const state = getSearchCatalog(lang);
   if (state.loading) return;
-  const first = !state.firstBatchStarted;
-  const queue = searchBatch(state,retry,{first,saveData:typeof navigator !== 'undefined' && !!navigator.connection?.saveData});
+  const queue = searchQueue(state,retry);
   if (!queue.length) return;
-  state.firstBatchStarted = true; state.loading = true;
+  state.loading = true; state.paused = false; state.retrying = retry;
   if (lang === LANG) renderGlobalSearch();
   const worker = async () => {
-    while (queue.length) {
+    while (queue.length && !state.paused && lang === LANG) {
       const job = queue.shift();
-      if (lang !== LANG || !currentSearchCodes(lang).includes(job.code)) continue;
-      if (!retry && job.result) continue;
+      if (!currentSearchCodes(lang).includes(job.code) || (!retry && job.result)) continue;
       await loadSearchJob(job);
     }
   };
-  await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+  await Promise.all(Array.from({length:Math.min(searchConcurrency(),queue.length)},worker));
   state.loading = false;
   if (lang === LANG) renderGlobalSearch();
+}
+function pauseSearchCatalog() {
+  const state = getSearchCatalog(LANG);
+  if (!state.loading) return;
+  state.paused = true;
+  renderGlobalSearch();
 }
 function searchCoverage(state) {
   const byCode = state.codes.map(code => {
@@ -1892,7 +1912,7 @@ function groupSearchVideos(results) {
     const first = byKey.get(row.key);
     if (!first) byKey.set(row.key, { ...row, variants:[row] });
     else {
-      if (!first.variants.some(v => v.label === row.label && v.coll === row.coll && v.source === row.source)) first.variants.push(row);
+      if (!first.variants.some(v => v.label === row.label && v.coll === row.coll && v.catalogue === row.catalogue)) first.variants.push(row);
       if (row.priority > first.priority) { first.coll = row.coll; first.priority = row.priority; } // prefer a section with a match in a selected language
     }
   }
@@ -1904,7 +1924,11 @@ function searchScore(entry, query) {
   if (!src) return -1;
   if (fields.includes(src)) return 3;
   if (fields.some(f => f.startsWith(src + ' '))) return 2;
-  return fields.some(f => src.split(' ').every(term => f.includes(term))) ? 1 : -1;
+  const terms = src.split(' ');
+  return fields.some(f => {
+    const words = f.split(' ');
+    return terms.every(term => /^\d+$/.test(term) ? words.includes(term) : f.includes(term));
+  }) ? 1 : -1;
 }
 function searchVideoMatch(row,query) {
   let match = null, rank = -1;
@@ -1912,7 +1936,12 @@ function searchVideoMatch(row,query) {
     const score = searchScore(variant,query);
     if (score > rank) { match = variant; rank = score; }
   }
-  return match ? { ...match, coll:match.priority ? match.coll : row.coll, rank } : null;
+  if (!match) return null;
+  const coll = match.priority ? match.coll : row.coll;
+  const routes = new Map();
+  for (const v of row.variants) if (v.priority === 2 && v.catalogue && (!routes.has(v.catalogue) || v.coll === coll)) routes.set(v.catalogue,v.coll);
+  const alternatives = new Map([...routes].filter(([,route])=>route !== coll));
+  return { ...match, coll, rank, ...(alternatives.size ? {alternatives} : {}) };
 }
 function localSearchRows(query) {
   const rows = [];
@@ -1937,7 +1966,7 @@ function globalSearchRows(query, state) {
     const base = UI_SOURCES[LANG];
     state.videos = groupSearchVideos(state.jobs.flatMap(job => (job.result?.out || []).map(row => ({...row,
       priority:state.selected.has(job.code) ? 2 : job.code === base[1] ? 1 : 0,
-      source:base.includes(job.code) ? '' : job.code,
+      source:base.includes(job.code) ? '' : job.code, catalogue:job.code,
     }))));
     state.videoRevision = searchDataRevision;
   }
@@ -1987,18 +2016,12 @@ function stagedSearchLabel(item) {
 function renderGlobalApply() {
   const coll = document.getElementById('globColl').value, select = activePublicationSelector();
   const apply = document.getElementById('globApply'), query = searchField.value.trim();
-  const searchActive = !!query && globalApplySource === 'search';
-  const picked = globalSearchPick;
-  const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && select.value !== globExplicitProgram.key);
+  const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && (globProgramMissing || select.value !== globExplicitProgram.key));
   const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
-  const labels = searchActive ? (picked?.coll === 'BIBLE' ? ['applyTyped','applyTypedAll'] : ['applyResult','applyResultAll']) : query ? ['applyMenus','applyMenusAll'] : ['applyAll','applyAll'];
-  setText(apply,t(labels[0])); apply.setAttribute('aria-label',t(labels[1]));
-  apply.disabled = searchActive ? !picked : missing || !hasTarget;
-  searchMode.hidden = !query;
+  setText(apply,t('applyAll')); apply.setAttribute('aria-label',t('applyAll'));
+  apply.disabled = missing || !hasTarget;
   searchPanel.hidden = !(query && showSearchResults);
-  setText(searchPickLabel, picked && searchActive ? stagedSearchLabel(picked) + ' · ' + (picked.lang === LANG ? picked.origin : searchCategoryName(picked.coll)+(picked.variant ? ' · '+picked.key : '')) : '');
-  setText(searchToggle,t(searchActive ? 'useCitationMenus' : 'useSearchResult'));
-  setText(document.getElementById('globSelectionNote'),!searchActive && missing && globProgramMissing ? t('globSelectionMissing') : '');
+  setText(document.getElementById('globSelectionNote'),missing && globProgramMissing ? t('globSelectionMissing') : '');
 }
 function renderGlobalSearch() {
   renderGlobalApply();
@@ -2007,63 +2030,74 @@ function renderGlobalSearch() {
   setText(submit,t('searchAction')); submit.disabled = !q;
   if (searchPanel.hidden) { lastSearchMatches = []; searchRenderKey = ''; return; }
   const coverage = searchCoverage(state), ref = parseTypedBibleCitation(q);
-  const statusKind = coverage.loading ? 'searchLoading' : !coverage.started ? 'searchPrompt' : coverage.pending ? 'searchPending' : '';
+  const statusKind = coverage.loading && !state.paused ? 'searchLoading' : state.paused && coverage.pending ? 'searchPaused' : !coverage.started ? 'searchPrompt' : coverage.pending ? 'searchPending' : '';
+  const pause = document.getElementById('globalSearchPause');
+  pause.hidden = state.retrying || !(state.loading || state.paused && coverage.pending);
+  pause.disabled = state.loading && state.paused;
+  setText(pause,t(state.paused ? 'searchResume' : 'searchPause'));
+  const retry = document.getElementById('globalSearchRetry');
+  retry.hidden = coverage.loading || !coverage.partial;
+  setText(retry,t('searchRetry'));
   const stamp = JSON.stringify([LANG,q,state.signature,searchDataRevision,statusKind,coverage.partial]);
-  if (stamp === searchRenderKey || searchResults.contains(document.activeElement)) return;
-  searchRenderKey = stamp;
-  lastSearchMatches = globalSearchRows(q,state);
-  const n = lastSearchMatches.length, message = n ? t('searchCount')(n) : coverage.started && !coverage.loading && !coverage.pending && !coverage.partial ? t('searchNone') : '';
+  if (stamp === searchRenderKey) return;
+  const matches = globalSearchRows(q,state);
+  const n = matches.length, message = n ? t('searchCount')(n) : coverage.started && !coverage.loading && !coverage.pending && !coverage.partial ? t('searchNone') : '';
   setText(searchStatus,[message,statusKind && t(statusKind),coverage.partial && t('searchPartial'),coverage.unlisted>0 && t('searchUnlisted')(coverage.unlisted),coverage.unlistedChildren>0 && t('searchUnlistedChildren')(coverage.unlistedChildren),ref.nonexistent && t('citationMissing')].filter(Boolean).join(' · '));
   const coverageDetails = document.getElementById('globalSearchCoverage');
   coverageDetails.hidden = !coverage.started && !coverage.loading;
   setText(document.getElementById('globalSearchCoverageSummary'),t('searchCoverage')(coverage.byCode.reduce((n,row)=>n+row.complete,0),state.jobs.length,coverage.complete,state.codes.length));
   setText(document.getElementById('globalSearchCoverageList'),coverage.byCode.map(({code,complete,failed,unlisted,total}) => (code === 'S' ? 'ES' : code === 'E' ? 'EN' : code) + ' ' + complete + '/' + total + (failed ? ' ('+t('searchFailedSections')(failed)+')' : '') + (unlisted ? ' ('+t('searchUnlistedShort')(unlisted)+')' : '')).join(' · '));
+  if (searchResults.contains(document.activeElement)) return; // keep keyboard focus until the result is chosen or left
+  searchRenderKey = stamp;
+  lastSearchMatches = matches;
   searchResults.replaceChildren();
   const originLabels = searchOriginLabels(lastSearchMatches);
   for (const result of lastSearchMatches.slice(0,24)) {
     const li = document.createElement('li'), button = document.createElement('button'), origin = document.createElement('small');
     button.type = 'button'; button.textContent = result.label; origin.textContent = originLabels.get(result);
-    button.append(origin); button.addEventListener('click',() => stageGlobalSearch(result,originLabels.get(result)));
+    button.append(origin);
+    button.setAttribute('aria-label',t('searchResultAction')(result.label) + ' · ' + origin.textContent);
+    button.addEventListener('click',() => chooseGlobalResult(result));
     li.append(button); searchResults.append(li);
   }
-  document.getElementById('globalSearchRetry').hidden = coverage.loading || !coverage.partial;
-  document.getElementById('globalSearchMore').hidden = coverage.loading || !coverage.started || !coverage.pending;
-  setText(document.getElementById('globalSearchMore'),t('searchMore'));
-  setText(document.getElementById('globalSearchRetry'),t('searchRetry'));
   setText(document.getElementById('globalSearchLimit'),n>24 ? t('searchLimit') : '');
 }
-function stageGlobalSearch(result,origin) {
-  globalSearchPick = { coll:result.coll, key:result.key, label:result.label, origin, lang:LANG, variant:origin !== searchCategoryName(result.coll) };
-  globalApplySource = 'search'; showSearchResults = false; searchRenderKey = '';
-  renderGlobalSearch(); document.getElementById('globApply').focus();
+function chooseGlobalResult(result) {
+  searchField.value = stagedSearchLabel(result);
+  showSearchResults = false; searchRenderKey = '';
+  pauseSearchCatalog();
+  // The explicit result button is the only search interaction that changes the selection or starts playback.
+  void applyMosaicSelection(result);
+  renderGlobalSearch();
+  document.getElementById('globColl').focus({preventScroll:true});
 }
 function clearGlobalSearch() {
-  searchField.value = ''; fullTextSearchLink.href = librarySearchUrl(LANG); globalSearchPick = null; showSearchResults = false; searchRenderKey = '';
-  useGlobalMenus(); renderGlobalSearch();
+  searchField.value = ''; fullTextSearchLink.href = librarySearchUrl(LANG); selectedResultLabel = '';
+  showSearchResults = false; searchRenderKey = '';
+  pauseSearchCatalog(); renderGlobalSearch();
 }
 searchField.addEventListener('input', () => {
-  fullTextSearchLink.href = librarySearchUrl(LANG);
-  const q = searchField.value.trim(); globalSearchPick = null; showSearchResults = !!q;
-  globalApplySource = q ? 'search' : 'menus'; searchRenderKey = ''; renderGlobalSearch();
-});
-searchToggle.addEventListener('click', () => {
-  globalApplySource = globalApplySource === 'search' ? 'menus' : 'search';
-  showSearchResults = globalApplySource === 'search' && !globalSearchPick;
-  searchRenderKey = ''; renderGlobalSearch();
+  const q = searchField.value.trim(); showSearchResults = !!q; searchRenderKey = '';
+  if (!q) pauseSearchCatalog();
+  renderGlobalSearch();
 });
 const submitGlobalSearch = () => {
   if (!searchField.value.trim()) return;
-  globalSearchPick = null; showSearchResults = true; globalApplySource = 'search'; searchRenderKey = '';
+  showSearchResults = true; searchRenderKey = '';
   renderGlobalSearch(); void loadSearchCatalog(LANG);
 };
 document.getElementById('globalSearchSubmit').addEventListener('click',submitGlobalSearch);
 document.getElementById('globalSearchRetry').addEventListener('click',() => { searchField.focus(); void loadSearchCatalog(LANG,true); });
-document.getElementById('globalSearchMore').addEventListener('click',() => { searchField.focus(); submitGlobalSearch(); });
+document.getElementById('globalSearchPause').addEventListener('click',() => {
+  searchField.focus();
+  if (getSearchCatalog(LANG).loading) pauseSearchCatalog();
+  else submitGlobalSearch();
+});
 searchResults.addEventListener('focusout',() => setTimeout(renderGlobalSearch,0));
 document.getElementById('globalSearchWrap').addEventListener('keydown', e => {
   if (e.key === 'Escape' && showSearchResults) {
     e.preventDefault(); showSearchResults = false; searchRenderKey = '';
-    renderGlobalSearch(); searchField.focus();
+    pauseSearchCatalog(); renderGlobalSearch(); searchField.focus();
   } else if (e.target === searchField && e.key === 'Enter' && !e.isComposing) {
     e.preventDefault(); submitGlobalSearch();
   } else if (e.target === searchField && e.key === 'ArrowDown' && !searchPanel.hidden && lastSearchMatches.length) {
@@ -2180,12 +2214,8 @@ const openLibrarySearch = e => {
 fullTextSearchLink.addEventListener('click',openLibrarySearch);
 fullTextSearchLink.addEventListener('auxclick',openLibrarySearch);
 let selectionGen = 0;
-document.getElementById('globApply').addEventListener('click', async () => {
-  if (document.getElementById('globApply').disabled) return;
+async function applyMosaicSelection(chosen = null) {
   const startedInsideChange = globalChange.contains(document.activeElement);
-  const searching = !!searchField.value.trim() && globalApplySource === 'search';
-  if (searching && !globalSearchPick) return;
-  const chosen = searching ? globalSearchPick : null;
   const coll = chosen?.coll || document.getElementById('globColl').value;
   const isBible = coll === 'BIBLE', isPubs = coll === 'PUBS';
   const p = {book:+document.getElementById('gBook').value, chapter:+document.getElementById('gChap').value, verse:+document.getElementById('gVerse').value || 0};
@@ -2194,28 +2224,35 @@ document.getElementById('globApply').addEventListener('click', async () => {
     : document.getElementById('globProg').value);
   if (!nk) return;
   SEL = { coll, key: nk };
+  selectedResultLabel = chosen ? stagedSearchLabel(chosen) : '';
   if (chosen) {
-    clearGlobalSearch();
     document.getElementById('globColl').value = coll;
     globTouched = true; globProgramMissing = false;
-    globExplicitProgram = isBible || isPubs ? null : {coll,key:nk};
+    globExplicitProgram = isBible || isPubs ? null : {coll,key:nk,label:selectedResultLabel};
     if (isBible) { biblePickerEdited = true; bibleUiLang = ''; }
     if (isPubs) pubsUiLang = '';
     void refreshGlobalPrograms(nk);
   }
-  updatePendingSelection(coll, nk); saveState();
+  const alternatives = chosen?.alternatives;
+  updatePendingSelection(coll, nk, alternatives); saveState();
   const gen = ++selectionGen;
   document.getElementById('applyFeedback').textContent = t('applyWorking');
   const appliesNow = () => gen === selectionGen;
   if (bulkJobs.size) cancelBulkPlayback();
   cancelSync(); // changing the programme also invalidates a pending global Play/Sync
+  const playRequest = syncGen; // a later Pause, Play, Sync or change wins, even while the new sources are still loading
+  if (chosen) {
+    syncing = true; flashNotice(t('syncing'));
+    for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); }
+  }
   const applyOne = async (x) => {
     if (tiles.get(x.code) !== x || !appliesNow()) return;
-    x.selColl.value = coll;
+    const route = alternatives?.get(x.code) || coll; // same media key can be catalogued under a different section in another language
+    x.selColl.value = route;
     if (isBible) { if (x.coll !== coll) setTileCollection(x, coll, nk); x.coll = coll; x.catalogueFailed = false; await fillBible(x, nk); return; }
     if (isPubs) { if (x.coll !== coll) setTileCollection(x, coll, nk); x.coll = coll; x.catalogueFailed = false; await fillPub(x, nk); return; }
-    if (x.coll !== coll || !x.items.length || x.catalogueFailed) {
-      setTileCollection(x, coll, nk);
+    if (x.coll !== route || !x.items.length || x.catalogueFailed) {
+      setTileCollection(x, route, nk);
       await fillPrograms(x, nk, true, false, false, appliesNow);
       return;
     }
@@ -2226,18 +2263,25 @@ document.getElementById('globApply').addEventListener('click', async () => {
   };
   // Resolve every tile in parallel, with a bounded pool so jw.org and the device are not flooded.
   const queue = [];
-  for (const x of tiles.values()) { if (x.bulkManaged) deferBulkEntry(x, coll, nk); else queue.push(x); }
+  for (const x of tiles.values()) { if (x.bulkManaged) deferBulkEntry(x, alternatives?.get(x.code) || coll, nk); else queue.push(x); }
   const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
     while (queue.length) await applyOne(queue.shift());
   });
   await Promise.all(workers);
   if (appliesNow()) {
     document.getElementById('applyFeedback').textContent = t('applyDone');
-    const active = document.activeElement;
-    const returnFocus = globalChange.contains(active) || (startedInsideChange && active === document.body);
-    setPanel(changeToggle, globalChange, false);
-    if (returnFocus) changeToggle.focus();
+    if (chosen) {
+      if (playRequest === syncGen) void startTogether({coll,key:nk,alternatives});
+    } else {
+      const active = document.activeElement;
+      const returnFocus = globalChange.contains(active) || (startedInsideChange && active === document.body);
+      setPanel(changeToggle, globalChange, false);
+      if (returnFocus) changeToggle.focus();
+    }
   }
+}
+document.getElementById('globApply').addEventListener('click', () => {
+  if (!document.getElementById('globApply').disabled) void applyMosaicSelection();
 });
 
 function loadCatalog() {
@@ -2647,12 +2691,12 @@ function setLang(l) {
 document.getElementById('langES').addEventListener('click', () => setLang('es'));
 document.getElementById('langEN').addEventListener('click', () => setLang('en'));
 
-document.getElementById('playAll').addEventListener('click', startTogether);
+document.getElementById('playAll').addEventListener('click', () => startTogether());
 document.getElementById('pauseAll').addEventListener('click', () => { cancelSync(); userPaused = true; if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); } });
-document.getElementById('syncAll').addEventListener('click', startTogether);
+document.getElementById('syncAll').addEventListener('click', () => startTogether());
 function anyPlaying() { return activeVideos().some(v => !v.paused && !v.ended); }
 function togglePlayAll() { // one key for both: pause everything when anything plays, otherwise start together
-  if (anyPlaying()) { if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); } }
+  if (syncing || anyPlaying()) { if ([...tiles.values()].some(x => x.bulkManaged)) cancelBulkPlayback(); cancelSync(); userPaused = true; for (const x of tiles.values()) { x.shouldPlay = false; x.resumeAfterSwap = false; x.video.pause(); } }
   else startTogether();
 }
 document.addEventListener('keydown', (e) => { // mosaic shortcuts; form fields and focused buttons keep their own keys
@@ -2749,12 +2793,12 @@ function queuePlaybackReadiness() {
 function renderCompactControls() {
   const playing = syncing || anyPlaying();
   const hasPlayback = activeVideos().length > 0 || bulkJobs.size > 0;
-  playToggle.disabled = !hasPlayback;
+  playToggle.disabled = !hasPlayback && !syncing;
   document.getElementById('syncAll').disabled = !hasPlayback;
   playToggle.setAttribute('aria-pressed', String(playing));
   setText(playToggle, t(playing ? 'compactPause' : 'compactPlay'));
   refreshPlaybackReadiness();
-  setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || t('currentNone'));
+  setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || selectedResultLabel || t('currentNone'));
   for (const x of tiles.values()) {
     const current = x.tile.querySelector('.tile-current'), change = x.tile.querySelector('.tile-change');
     const actual = x.sel.selectedOptions[0]?.textContent || compactPassage(x.coll, x.want || x.prog);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Choosing a search result updates the title and selectors, and starts the available matching videos together without Apply. Startup and selector-only changes still leave playback paused.
+
+- One Search now covers every video section without repeated clicks, with visible progress and an option to pause and resume.
+
 - Search Bible references, publications and all video sections from one field without changing the mosaic until Apply.
 
 - Shorten the Change panel and identify the active source directly on Apply.
