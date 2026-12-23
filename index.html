@@ -277,8 +277,8 @@ const I18N = {
     playAll: '▶ Reproducir todos', pauseAll: '⏸ Pausar todos', syncAll: '⟳ Sincronizar',
     addBtn: '＋ Añadir lengua…', searchPh: 'Buscar lengua (nombre o código)…', noResults: 'Sin resultados.',
     collLbl: 'Sección', progLbl: 'Publicación', globCollLbl: 'Sección para todas', globProgLbl: 'Publicación para todas',
-    forAll: 'Sección', applyAll: 'Aplicar a todas',
-    globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.',
+    forAll: 'Sección', applyAll: 'Aplicar a todas', chooseContent: 'Elegir contenido',
+    globSelectionMissing: 'La publicación elegida ya no figura en esta lista. Elige otra para continuar.', savedProgramMissing: 'La publicación guardada no figura en este catálogo',
     counter: n => n + ' lenguas seleccionadas',
     loading: 'Cargando…', retrying: 'Reintentando…',
     slowLoading: 'La carga está tardando. Toca aquí para reintentar solo este vídeo.',
@@ -333,8 +333,8 @@ const I18N = {
     playAll: '▶ Play all', pauseAll: '⏸ Pause all', syncAll: '⟳ Sync',
     addBtn: '＋ Add language…', searchPh: 'Search language (name or code)…', noResults: 'No results.',
     collLbl: 'Section', progLbl: 'Publication', globCollLbl: 'Section for all tiles', globProgLbl: 'Publication for all tiles',
-    forAll: 'Section', applyAll: 'Apply to all',
-    globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.',
+    forAll: 'Section', applyAll: 'Apply to all', chooseContent: 'Choose content',
+    globSelectionMissing: 'The selected publication is no longer in this list. Choose another to continue.', savedProgramMissing: 'The saved publication is not listed in this catalogue',
     counter: n => n + ' languages selected',
     loading: 'Loading…', retrying: 'Retrying…',
     slowLoading: 'Still loading. Tap here to retry only this video.',
@@ -1836,10 +1836,11 @@ function globalProgramIndex(items, keepProg, explicit) {
   const match = key ? items.findIndex(it => titleKey(it) === titleKey({naturalKey:key})) : -1;
   return match >= 0 ? match : explicit || !items.length ? -1 : 0;
 }
-function applyGlobalProgramSelection(select, items, keepProg, coll, settled) {
+function applyGlobalProgramSelection(select, items, keepProg, coll, settled, savedKey = '') {
   const explicit = globExplicitProgram && globExplicitProgram.coll === coll && globExplicitProgram.key;
-  select.selectedIndex = globalProgramIndex(items, keepProg, explicit);
-  globProgramMissing = !!(settled && explicit && select.selectedIndex < 0);
+  const pinned = explicit || savedKey;
+  select.selectedIndex = globalProgramIndex(items, keepProg, pinned);
+  globProgramMissing = !!(settled && pinned && select.selectedIndex < 0);
   if (select.selectedIndex < 0 && explicit && globExplicitProgram.label) {
     const exact = document.createElement('option'); exact.value = explicit; exact.textContent = globExplicitProgram.label;
     select.appendChild(exact); select.value = explicit;
@@ -1855,14 +1856,18 @@ async function refreshGlobalPrograms(keepProg) {
   if (gc.value === 'BIBLE') { await buildGlobalBible(); return; }
   if (gc.value === 'PUBS') { await buildGlobalPubs(); return; }
   const candidates = [...tiles.values()].sort((a, b) => tileGroup(a) - tileGroup(b)).slice(0, 4);
+  // With no sign-language cards, browse in the written interface language, without creating a tile.
+  const interfaceCode = candidates.length ? '' : UI_SOURCES[LANG][0];
+  if (interfaceCode) candidates.push({code:interfaceCode});
+  const savedKey = SEL.coll === coll ? SEL.key : ''; // keep the saved choice when the first card replaces the interface catalogue
   const first = candidates[0];
   gp.innerHTML = '';
   if (!first || !coll) return;
   const pre0 = cachedListing(first.code, coll);
   if (pre0) for (const it of pre0) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, null); gp.appendChild(o); }
-  applyGlobalProgramSelection(gp, pre0 || [], keepProg, coll, false);
-  const isCurrent = () => req === globProgReq && document.getElementById('globColl').value === coll;
-  const titles = uiTitles(coll);
+  applyGlobalProgramSelection(gp, pre0 || [], keepProg, coll, false, savedKey);
+  const isCurrent = () => req === globProgReq && gc.value === coll && (!interfaceCode || (!tiles.size && UI_SOURCES[LANG][0] === interfaceCode));
+  const titles = interfaceCode ? null : uiTitles(coll);
   let items = [];
   for (const x of candidates) {
     if (!isCurrent()) return;
@@ -1873,7 +1878,8 @@ async function refreshGlobalPrograms(keepProg) {
   if (!isCurrent()) return; // stale response: the user changed the selection again
   gp.innerHTML = ''; // drop the provisional saved listing before filling the live one
   for (const it of items) { const o = document.createElement('option'); o.value = normKey(it); o.textContent = localTitle(it, tm); gp.appendChild(o); }
-  applyGlobalProgramSelection(gp, items, keepProg, coll, true);
+  applyGlobalProgramSelection(gp, items, keepProg, coll, true, savedKey);
+  renderCompactControls();
 }
 function showGlobalMode(mode) { // '' = program list, 'bible', 'pubs'
   document.getElementById('globProg').hidden = !!mode;
@@ -2274,10 +2280,12 @@ function renderGlobalApply() {
   const apply = document.getElementById('globApply'), query = searchField.value.trim();
   const missing = !!(globExplicitProgram?.coll === coll && select?.id === 'globProg' && (globProgramMissing || titleKey({naturalKey:select.value}) !== titleKey({naturalKey:globExplicitProgram.key})));
   const hasTarget = coll === 'BIBLE' ? !!document.getElementById('gBook').value && !!document.getElementById('gChap').value : !!select?.value;
-  setText(apply,t('applyAll')); apply.setAttribute('aria-label',t('applyAll'));
+  const action = t(tiles.size ? 'applyAll' : 'chooseContent');
+  setText(apply,action); apply.setAttribute('aria-label',action);
   apply.disabled = missing || !hasTarget;
   searchPanel.hidden = !(query && showSearchResults);
-  setText(document.getElementById('globSelectionNote'),missing && globProgramMissing ? t('globSelectionMissing') : '');
+  const missingSaved = SEL.coll === coll && !!SEL.key && select?.id === 'globProg' && !hasTarget;
+  setText(document.getElementById('globSelectionNote'),(missing || missingSaved) && globProgramMissing ? t('globSelectionMissing') : '');
 }
 function renderGlobalSearch() {
   renderGlobalApply();
@@ -2435,7 +2443,8 @@ function refreshGlobalPicker(force, keepSection = false) {
   const gp = document.getElementById('globProg');
   if (!force && (document.activeElement === gc || document.activeElement === gp)) return; // do not rebuild while the user is interacting with it
   const first = [...tiles.values()].find(x => x.items && x.items.length);
-  const fp = first ? first.coll + ':' + first.items.length + ':' + (first.items[0] && first.items[0].naturalKey) + ':' + LANG : '';
+  const fp = first ? first.code + ':' + first.coll + ':' + first.items.length + ':' + (first.items[0] && first.items[0].naturalKey) + ':' + LANG
+    : tiles.size ? 'pending:' + LANG : 'interface:' + LANG;
   if (!force && fp === refreshGlobalPicker._fp && gp.options.length) return; // nothing new
   refreshGlobalPicker._fp = fp;
   const prevColl = gc.value, prevProg = gp.value;
@@ -2518,7 +2527,8 @@ async function applyMosaicSelection(chosen = null) {
   });
   await Promise.all(workers);
   if (appliesNow()) {
-    document.getElementById('applyFeedback').textContent = t('applyDone');
+    document.getElementById('applyFeedback').textContent = tiles.size ? t('applyDone') : '';
+    if (!tiles.size) renderCompactControls();
     if (chosen) {
       if (playRequest === syncGen) void startTogether({coll,key:nk,alternatives});
     } else {
@@ -3051,7 +3061,8 @@ function renderCompactControls() {
   playToggle.setAttribute('aria-pressed', String(playing || starting));
   setText(playToggle, t(starting ? 'compactStarting' : playing ? 'compactPause' : 'compactPlay'));
   refreshPlaybackReadiness();
-  setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || selectedResultLabel || t('currentNone'));
+  const missingSaved = !!SEL.key && SEL.coll === document.getElementById('globColl').value && !['BIBLE','PUBS'].includes(SEL.coll) && globProgramMissing;
+  setText(document.getElementById('mosaicCurrent'), compactPassage(SEL.coll, SEL.key) || selectedResultLabel || t(missingSaved ? 'savedProgramMissing' : 'currentNone'));
   for (const x of tiles.values()) {
     const current = x.tile.querySelector('.tile-current'), change = x.tile.querySelector('.tile-change');
     const actual = x.sel.selectedOptions[0]?.textContent || compactPassage(x.coll, x.want || x.prog);
