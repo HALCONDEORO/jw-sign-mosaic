@@ -9,6 +9,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/*.test.cjs"
+    "test": "node --test test/*.test.cjs",
+    "test:playback": "node scripts/check-playback.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
   }
 }
