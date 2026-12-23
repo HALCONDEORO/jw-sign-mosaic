@@ -56,7 +56,9 @@ test('tooltips, aria labels and listbox are translated',()=>{
   assert.match(script,/t\('langListLbl'\)/,'add listbox label');
   assert.match(script,/t\('langEsTip'\)/,'ES switch label');
   assert.match(script,/t\('langEnTip'\)/,'EN switch label');
-  for(const k of ['audioTip','fsTip','rmTip']) assert.match(script,new RegExp("aria-label', t\\('"+k+"'\\)"),'tile aria for '+k);
+  for(const k of ['audioTip','fsTip']) assert.match(script,new RegExp("aria-label', t\\('"+k+"'\\)"),'tile aria for '+k);
+  assert.match(script,/aria-label', t\('rmLabel'\)\(langLabel\)/,'remove identifies its language');
+  assert.match(script,/aria-label', t\('rmLabel'\)\(x\.tile\.querySelector\('\.lang'\)\.textContent\)/,'remove remains translated on language switch');
 });
 test('status messages re-render from the active dictionary on language switch',()=>{
   assert.match(script,/function setStatus\(/,'central status helper');
@@ -68,6 +70,14 @@ test('no UI string is hardcoded in only one language in the tile template',()=>{
   const tileTpl=script.match(/tile\.innerHTML = `([\s\S]*?)`;/)[1];
   assert.doesNotMatch(tileTpl,/title="[^$"]*[A-Za-z]/,'tile template tooltips must come from t()');
   assert.doesNotMatch(tileTpl,/>\s*[A-Za-z][^<{}$]*</,'tile template static text must come from t()');
+});
+
+test('remove language is a top-right card action, outside More',()=>{
+  const tileTpl=script.match(/tile\.innerHTML = `([\s\S]*?)`;/)[1];
+  assert.match(tileTpl,/<div class="tile-heading">[\s\S]*?<button type="button" class="rm">/);
+  assert.doesNotMatch(tileTpl.match(/<details class="tile-options">[\s\S]*?<\/details>/)[0],/class="rm"/);
+  assert.equal([...tileTpl.matchAll(/class="rm"/g)].length,1);
+  assert.match(html,/\.tile-heading \.rm \{ inline-size:44px; block-size:44px/);
 });
 
 // --- sorting: tiles with the publication first, unavailable last ---
